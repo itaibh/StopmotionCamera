@@ -33,6 +33,27 @@ public class OnionSkinView extends View {
      */
     private boolean activated = true;
 
+    private Bitmap previewFrame = null;
+    private int previewIndex = 0;
+    private int previewTotal = 0;
+    private int previewFps = 10;
+
+    public static final int FOCUS_STATE_NONE = -1;
+    public static final int FOCUS_STATE_FOCUSING = 0;
+    public static final int FOCUS_STATE_LOCKED = 1;
+    public static final int FOCUS_STATE_FAILED = 2;
+
+    private float focusX = -1f;
+    private float focusY = -1f;
+    private int focusState = FOCUS_STATE_NONE;
+    private final Runnable clearFocusReticleRunnable = new Runnable() {
+        @Override
+        public void run() {
+            focusState = FOCUS_STATE_NONE;
+            invalidate();
+        }
+    };
+
 
 
 
@@ -173,8 +194,45 @@ public class OnionSkinView extends View {
         invalidate();
     }
 
-    public void updateBackground() {
+    public void setPreviewFrame(Bitmap frame, int index, int total, int fps) {
+        this.previewFrame = frame;
+        this.previewIndex = index;
+        this.previewTotal = total;
+        this.previewFps = fps;
+        setAlpha(1.0f);
+        invalidate();
+    }
 
+    public void clearPreviewFrame() {
+        this.previewFrame = null;
+        this.previewIndex = 0;
+        this.previewTotal = 0;
+        updateBackground();
+        invalidate();
+    }
+
+    public void showFocusReticle(float x, float y, int state) {
+        removeCallbacks(clearFocusReticleRunnable);
+        this.focusX = x;
+        this.focusY = y;
+        this.focusState = state;
+        invalidate();
+        if (state == FOCUS_STATE_LOCKED || state == FOCUS_STATE_FAILED) {
+            postDelayed(clearFocusReticleRunnable, 1500);
+        }
+    }
+
+    public void clearFocusReticle() {
+        removeCallbacks(clearFocusReticleRunnable);
+        this.focusState = FOCUS_STATE_NONE;
+        invalidate();
+    }
+
+    public void updateBackground() {
+        if (previewFrame != null) {
+            setAlpha(1.0f);
+            return;
+        }
         setAlpha((float) (opacity) / 255);
 
         Log.d(LOGTAG, "updateBackground");
@@ -186,6 +244,47 @@ public class OnionSkinView extends View {
         if (!activated) return;
 
         super.draw(canvas);
+
+        if (previewFrame != null && !previewFrame.isRecycled()) {
+            int vw = getWidth();
+            int vh = getHeight();
+            Paint bgPaint = new Paint();
+            bgPaint.setColor(Color.BLACK);
+            canvas.drawRect(0, 0, vw, vh, bgPaint);
+
+            int bw = previewFrame.getWidth();
+            int bh = previewFrame.getHeight();
+            if (vw > 0 && vh > 0 && bw > 0 && bh > 0) {
+                float r = (float) bw / bh;
+                int drawW = vw;
+                int drawH = (int) (vw / r);
+                if (drawH > vh) {
+                    drawH = vh;
+                    drawW = (int) (vh * r);
+                }
+                int left = (vw - drawW) / 2;
+                int top = (vh - drawH) / 2;
+                Paint imgPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+                canvas.drawBitmap(previewFrame, new Rect(0, 0, bw, bh),
+                        new Rect(left, top, left + drawW, top + drawH), imgPaint);
+            }
+
+            String hud = "PREVIEW " + (previewIndex + 1) + "/" + previewTotal + "  •  " + previewFps + " FPS  (tap to stop)";
+            Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            textPaint.setColor(Color.WHITE);
+            textPaint.setTextSize(34f);
+            float textWidth = textPaint.measureText(hud);
+            float padX = 24f;
+            float boxLeft = Math.max(16f, (vw - textWidth) / 2f - padX);
+            float boxTop = Math.max(16f, vh - 96f);
+            float boxRight = Math.min(vw - 16f, boxLeft + textWidth + padX * 2);
+            float boxBottom = boxTop + 60f;
+            Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pillPaint.setColor(Color.argb(170, 0, 0, 0));
+            canvas.drawRoundRect(new RectF(boxLeft, boxTop, boxRight, boxBottom), 20f, 20f, pillPaint);
+            canvas.drawText(hud, boxLeft + padX, boxBottom - 18f, textPaint);
+            return;
+        }
 
         //text paint
         Paint overDetailPaint = new Paint();
@@ -252,6 +351,22 @@ public class OnionSkinView extends View {
             canvas.drawText("null array", 10, 50, overDetailPaint);
             Log.i("onion skins are null", LOGTAG);
             initSkins();
+        }
+
+        if (focusState != FOCUS_STATE_NONE && focusX >= 0f && focusY >= 0f) {
+            Paint reticlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            reticlePaint.setStyle(Paint.Style.STROKE);
+            reticlePaint.setStrokeWidth(5f);
+            if (focusState == FOCUS_STATE_LOCKED) {
+                reticlePaint.setColor(Color.GREEN);
+            } else if (focusState == FOCUS_STATE_FAILED) {
+                reticlePaint.setColor(Color.RED);
+            } else {
+                reticlePaint.setColor(Color.YELLOW);
+            }
+            float half = 56f;
+            canvas.drawRect(focusX - half, focusY - half, focusX + half, focusY + half, reticlePaint);
+            canvas.drawCircle(focusX, focusY, 10f, reticlePaint);
         }
     }
 

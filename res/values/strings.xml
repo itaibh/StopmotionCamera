@@ -26,4 +26,18 @@
     <string name="labelDeleteCurrent">x</string>
     <string name="af_button">AF</string>
     <string name="focus_before_capture">Auto-focus before each shot</string>
+    <string name="play_last_button">▶</string>
+    <string name="stop_last_button">■</string>
+    <string name="preview_last_frames_label">Video Preview Frames</string>
+    <string name="preview_fps_label">Preview FPS</string>
+    <string name="minus_sign">-</string>
+    <string name="plus_sign">+</string>
+    <string name="label_select_frame">Sel</string>
+    <string name="label_share_frames">Share</string>
+    <string name="label_rushes_session">Session</string>
+    <string name="label_close">Close</string>
+    <string name="label_load_skins">Load Skins...</string>
+    <string name="cam_button">1x</string>
+    <string name="mf_label">MF</string>
+    <string name="lock_exposure_ae">Lock exposure (AE Lock) for steady brightness</string>
 </resources>

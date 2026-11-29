@@ -1,12 +1,12 @@
 package robin.stopmotion;
 
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.hardware.Camera;
+import android.content.DialogInterface;
 import android.os.Bundle;
-import android.util.Log;
 import android.util.Size;
 import android.view.View;
 import android.view.Window;
@@ -18,13 +18,15 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.util.Collections;
+import java.util.List;
 
 
 public class RushesDialog extends Dialog {
 
     private int playbackSpeed;
     PlaybackThread playbackThread;
-    Camera.Size pictureSize;
+    Size pictureSize;
 
     public File getAlbumStorageDir() {
         return albumStorageDir;
@@ -36,11 +38,11 @@ public class RushesDialog extends Dialog {
 
     File albumStorageDir;
 
-    public Camera.Size getPictureSize() {
+    public Size getPictureSize() {
         return pictureSize;
     }
 
-    public void setPictureSize(Camera.Size pictureSize) {
+    public void setPictureSize(Size pictureSize) {
         this.pictureSize = pictureSize;
     }
 
@@ -87,40 +89,59 @@ public class RushesDialog extends Dialog {
 
 
     protected void onCreate(Bundle savedInstanceState) {
-
         super.onCreate(savedInstanceState);
-
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
-
         setContentView(R.layout.stopmotion_rushes_panel);
+    }
 
+    private void updateSelectionButtons(SquashedPreview squashedPreview, Button btnSelectFrame, Button btnShareFrames) {
+        if (btnSelectFrame != null) {
+            btnSelectFrame.setText(squashedPreview.isCurrentSelected() ? "✓ Sel" : getContext().getString(R.string.label_select_frame));
+        }
+        if (btnShareFrames != null) {
+            int count = squashedPreview.getSelectedCount();
+            btnShareFrames.setText(count > 0 ? ("Share (" + count + ")") : getContext().getString(R.string.label_share_frames));
+        }
+    }
+
+    private void stopPlaybackIfRunning(ImageButton buttonPlay) {
+        if (playbackThread != null) {
+            playbackThread.setRunning(false);
+            playbackThread = null;
+        }
+        if (buttonPlay != null) {
+            buttonPlay.setTooltipText(StopmotionCamera.PLAY);
+            buttonPlay.setImageDrawable(getContext().getDrawable(android.R.drawable.ic_media_play));
+        }
     }
 
     protected void onStart() {
+        super.onStart();
 
         final TextView fpsText = (TextView) findViewById(R.id.fps);
         fpsText.setText(String.valueOf(playbackSpeed));
 
         final SquashedPreview squashedPreview = (SquashedPreview) findViewById(R.id.view);
+        final Button btnSelectFrame = (Button) findViewById(R.id.btnSelectFrame);
+        final Button btnShareFrames = (Button) findViewById(R.id.btnShareFrames);
+        final Button btnRushesSession = (Button) findViewById(R.id.btnRushesSession);
+        final Button btnCloseRushes = (Button) findViewById(R.id.btnCloseRushes);
+        final ImageButton buttonPlay = (ImageButton) findViewById(R.id.play);
 
         final SeekBar playbackSpeedBar = (SeekBar) findViewById(R.id.playbackSpeed);
-        playbackSpeedBar.setProgress(playbackSpeed);
         playbackSpeedBar.setMax(StopmotionCamera.MAX_FPS);
         playbackSpeedBar.setMin(1);
+        playbackSpeedBar.setProgress(Math.max(1, playbackSpeed));
 
         playbackSpeedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                playbackSpeed = progress;
+                playbackSpeed = Math.max(1, progress);
                 fpsText.setText(String.valueOf(playbackSpeed));
-                if (playbackSpeed == 0) playbackSpeed = 1;
                 if (playbackThread != null)
                     playbackThread.setPlayBackSpeed(playbackSpeed);
-
-                fpsText.setText(String.valueOf(playbackSpeed));
             }
 
             @Override
@@ -134,13 +155,14 @@ public class RushesDialog extends Dialog {
 
         final SeekBar previewSeekBar = (SeekBar) findViewById(R.id.previewSeekBar);
         squashedPreview.setSeekbar(previewSeekBar);
-
         squashedPreview.setDirectory(currentDirectory.getPath(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
+        updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
 
         previewSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 squashedPreview.setImageNumber(progress);
+                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
             }
 
             @Override
@@ -152,16 +174,119 @@ public class RushesDialog extends Dialog {
             }
         });
 
+        squashedPreview.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (squashedPreview.getNumberImages() > 0) {
+                    squashedPreview.toggleSelected(squashedPreview.getImageNumber());
+                    updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
+                }
+            }
+        });
+
+        btnSelectFrame.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (squashedPreview.getNumberImages() == 0) return;
+                squashedPreview.toggleSelected(squashedPreview.getImageNumber());
+                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
+            }
+        });
+
+        btnShareFrames.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (squashedPreview.getNumberImages() == 0) {
+                    Toast.makeText(getContext(), "No frames to share", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (squashedPreview.getSelectedCount() > 0) {
+                    ShareFileProvider.shareImageFiles(getContext(), squashedPreview.getSelectedMainFiles());
+                    return;
+                }
+                final int curNum = squashedPreview.getImageNumber() + 1;
+                final int total = squashedPreview.getNumberImages();
+                String[] options = new String[]{
+                        "Share current frame (#" + curNum + ")",
+                        "Select frames from grid...",
+                        "Share all frames (" + total + ")"
+                };
+                new AlertDialog.Builder(getContext())
+                        .setTitle("Share Frames")
+                        .setItems(options, new OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                if (which == 0) {
+                                    File f = squashedPreview.getCurrentMainFile();
+                                    if (f != null && f.exists()) {
+                                        ShareFileProvider.shareImageFiles(getContext(), Collections.singletonList(f));
+                                    } else {
+                                        Toast.makeText(getContext(), "Frame file not found", Toast.LENGTH_SHORT).show();
+                                    }
+                                } else if (which == 1) {
+                                    new FrameExportDialog(getContext(), currentDirectory).show();
+                                } else if (which == 2) {
+                                    ShareFileProvider.shareImageFiles(getContext(), squashedPreview.getAllDisplayedMainFiles());
+                                }
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }
+        });
+
+        btnRushesSession.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final List<SessionFramesHelper.SessionInfo> sessions = SessionFramesHelper.listSessionsWithFrames(getContext());
+                if (sessions.isEmpty()) {
+                    Toast.makeText(getContext(), "No sessions with frames found", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] labels = new String[sessions.size()];
+                for (int i = 0; i < sessions.size(); i++) {
+                    SessionFramesHelper.SessionInfo s = sessions.get(i);
+                    labels[i] = s.name + " (" + s.frameCount + " frame" + (s.frameCount == 1 ? "" : "s") + ")"
+                            + (s.dir.equals(currentDirectory) ? " [active]" : "");
+                }
+                new AlertDialog.Builder(getContext())
+                        .setTitle("Switch Session")
+                        .setItems(labels, new OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                stopPlaybackIfRunning(buttonPlay);
+                                currentDirectory = sessions.get(which).dir;
+                                albumStorageDir = currentDirectory;
+                                squashedPreview.setDirectory(currentDirectory.getPath(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
+                                previewSeekBar.setProgress(0);
+                                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }
+        });
+
+        btnCloseRushes.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dismiss();
+            }
+        });
+
         Button btnFrameLeft = (Button) findViewById(R.id.frameLeft);
         btnFrameLeft.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
+                int total = squashedPreview.getNumberImages();
+                if (total == 0) return;
                 int current = squashedPreview.getImageNumber();
                 if (current == 0) {
-                    current = squashedPreview.getNumberImages();
+                    current = total;
                 }
                 current--;
                 squashedPreview.setImageNumber(current);
+                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
             }
         });
 
@@ -169,43 +294,63 @@ public class RushesDialog extends Dialog {
         btnFrameRight.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
+                int total = squashedPreview.getNumberImages();
+                if (total == 0) return;
                 int current = squashedPreview.getImageNumber();
                 current++;
-
-                if (current == squashedPreview.getNumberImages()) {
+                if (current >= total) {
                     current = 0;
                 }
                 squashedPreview.setImageNumber(current);
+                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
             }
         });
-
 
         Button buttonSetSkins = (Button) findViewById(R.id.setSkins);
         buttonSetSkins.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (squashedPreview.previewImages == null || squashedPreview.previewImages.length == 0) return;
-                int start = Math.max(0, previewSeekBar.getProgress());
-                int end = Math.min(start + onionSkinView.getNumSkins(), squashedPreview.previewImages.length);
-                for (int nn = start; nn < end; nn++) {
-                    if (squashedPreview.previewImages[nn] != null) {
-                        onionSkinView.setBmp(squashedPreview.previewImages[nn]);
+                if (squashedPreview.previewImages == null || squashedPreview.previewImages.length == 0 || onionSkinView == null) {
+                    Toast.makeText(getContext(), "No frames available", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                int maxSkins = Math.max(1, onionSkinView.getNumSkins());
+                int loadedCount = 0;
+                onionSkinView.skinsClear();
+
+                if (squashedPreview.getSelectedCount() > 0) {
+                    List<Integer> selected = squashedPreview.getSelectedIndices();
+                    int start = Math.max(0, selected.size() - maxSkins);
+                    for (int i = start; i < selected.size(); i++) {
+                        int idx = selected.get(i);
+                        if (idx >= 0 && idx < squashedPreview.previewImages.length && squashedPreview.previewImages[idx] != null) {
+                            onionSkinView.setBmp(squashedPreview.previewImages[idx]);
+                            loadedCount++;
+                        }
+                    }
+                } else {
+                    int end = Math.max(0, Math.min(squashedPreview.previewImages.length - 1, previewSeekBar.getProgress()));
+                    int start = Math.max(0, end - maxSkins + 1);
+                    for (int nn = start; nn <= end; nn++) {
+                        if (squashedPreview.previewImages[nn] != null) {
+                            onionSkinView.setBmp(squashedPreview.previewImages[nn]);
+                            loadedCount++;
+                        }
                     }
                 }
+                onionSkinView.updateBackground();
+                Toast.makeText(getContext(),
+                        "Loaded " + loadedCount + " onion skin" + (loadedCount == 1 ? "" : "s"),
+                        Toast.LENGTH_SHORT).show();
             }
         });
-
-        final ImageButton buttonPlay = (ImageButton) findViewById(R.id.play);
-
 
         buttonPlay.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-
                 CharSequence tooltip = buttonPlay.getTooltipText();
                 boolean isPlay = tooltip == null || StopmotionCamera.PLAY.equals(tooltip.toString());
                 if (isPlay) {
-
                     if (squashedPreview.previewImages == null || squashedPreview.previewImages.length == 0) return;
 
                     buttonPlay.setImageDrawable(getContext().getDrawable(android.R.drawable.ic_media_pause));
@@ -213,16 +358,9 @@ public class RushesDialog extends Dialog {
                     playbackThread = new PlaybackThread(previewSeekBar, playbackSpeed);
                     playbackThread.setRunning(true);
                     playbackThread.start();
-
                 } else {
-                    buttonPlay.setTooltipText(StopmotionCamera.PLAY);
-                    buttonPlay.setImageDrawable(getContext().getDrawable(android.R.drawable.ic_media_play));
-                    if (playbackThread != null) {
-                        playbackThread.setRunning(false);
-                    }
-
+                    stopPlaybackIfRunning(buttonPlay);
                 }
-
             }
         });
 
@@ -236,7 +374,7 @@ public class RushesDialog extends Dialog {
                 } else {
                     ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
                     ClipData clip = ClipData.newPlainText("ffmpeg string for termux", "ffmpeg -r " + Math.max(1, playbackSpeed) + " -f image2 -s "
-                            + getPictureSize().width + "x" + getPictureSize().height + " -i "
+                            + getPictureSize().getWidth() + "x" + getPictureSize().getHeight() + " -i "
                             + getAlbumStorageDir() + "/" + StopmotionCamera.IMAGE_NUMBER_FORMAT
                             + ".jpg -vcodec libx264 -crf 25 -pix_fmt yuv420p "
                             + getAlbumStorageDir() + "/out.mp4");
@@ -246,16 +384,16 @@ public class RushesDialog extends Dialog {
             }
         });
 
-
         Button btnDeleteCurrent = findViewById(R.id.deleteCurrent);
         btnDeleteCurrent.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
                 int im = squashedPreview.getImageNumber();
-                Toast.makeText(getContext(), "delete " + squashedPreview.deleteImage(im,true), Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), "delete " + squashedPreview.deleteImage(im, true), Toast.LENGTH_SHORT).show();
                 squashedPreview.setDirectory();
                 squashedPreview.setImageNumber(im);
                 previewSeekBar.setProgress(squashedPreview.getImageNumber());
+                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
             }
         });
 
@@ -272,11 +410,9 @@ public class RushesDialog extends Dialog {
                 squashedPreview.setDirectory();
                 squashedPreview.setImageNumber(im);
                 previewSeekBar.setProgress(0);
-
+                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
             }
         });
-
-
     }
 
     @Override

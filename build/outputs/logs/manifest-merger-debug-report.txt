@@ -1,71 +1,91 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:2:1-28:12
-INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml:2:1-28:12
-INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml:2:1-28:12
-INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml:2:1-28:12
-INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml:2:1-28:12
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:2:1-40:12
+INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:2:1-40:12
+INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:2:1-40:12
+INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:2:1-40:12
 	package
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:3:5-31
+		INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml
 	android:versionName
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:5:5-30
-		INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
-		INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
-	xmlns:android
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:2:11-69
+		INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml
 	android:versionCode
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:4:5-28
-		INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
-		INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
-application
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:7:5-22:19
-	android:label
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:9:9-41
-	android:largeHeap
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:10:9-33
-	android:icon
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:8:9-43
-activity#robin.stopmotion.StopmotionCamera
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:11:9-20:20
-	android:screenOrientation
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:14:13-50
-	android:label
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:13:13-45
-	android:theme
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:15:13-71
+		INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml
+	xmlns:android
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:2:11-69
+uses-feature#android.hardware.camera
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:4:5-6:36
+	android:required
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:6:9-33
 	android:name
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:12:13-45
-intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:16:13-19:29
-action#android.intent.action.MAIN
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:17:17-69
-	android:name
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:17:25-66
-category#android.intent.category.LAUNCHER
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:18:17-77
-	android:name
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:18:27-74
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:5:9-47
 uses-permission#android.permission.CAMERA
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:24:5-81
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:8:5-65
 	android:name
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:24:22-62
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:8:22-62
 uses-permission#android.permission.WRITE_EXTERNAL_STORAGE
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:25:5-97
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:9:5-11:38
+	android:maxSdkVersion
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:11:9-35
 	android:name
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:25:22-78
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:10:9-65
 uses-permission#android.permission.READ_EXTERNAL_STORAGE
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:26:5-96
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:12:5-14:38
+	android:maxSdkVersion
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:14:9-35
 	android:name
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:26:22-77
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:13:9-64
 uses-permission#android.permission.INTERNET
-ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:27:5-83
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:15:5-67
 	android:name
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml:27:22-64
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:15:22-64
+application
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:17:5-38:19
+INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:17:5-38:19
+	android:extractNativeLibs
+		INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml
+	android:label
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:19:9-41
+	android:largeHeap
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:20:9-33
+	android:icon
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:18:9-43
+activity#robin.stopmotion.StopmotionCamera
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:21:9-31:20
+	android:label
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:25:13-45
+	android:exported
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:24:13-36
+	android:configChanges
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:23:13-91
+	android:theme
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:26:13-81
+	android:name
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:22:13-45
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:27:13-30:29
+action#android.intent.action.MAIN
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:28:17-69
+	android:name
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:28:25-66
+category#android.intent.category.LAUNCHER
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:29:17-77
+	android:name
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:29:27-74
+provider#robin.stopmotion.ShareFileProvider
+ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:33:9-37:50
+	android:grantUriPermissions
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:37:13-47
+	android:authorities
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:35:13-64
+	android:exported
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:36:13-37
+	android:name
+		ADDED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml:34:13-46
 uses-sdk
-INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml reason: use-sdk injection requested
-INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
-INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
+INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml
+INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml
 	android:minSdkVersion
-		INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
-		ADDED from /home/jon/StopmotionCamera/AndroidManifest.xml
-		INJECTED from /home/jon/StopmotionCamera/AndroidManifest.xml
+		INJECTED from /home/itaibh/Projects/StopmotionCamera/AndroidManifest.xml

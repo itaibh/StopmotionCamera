@@ -31,6 +31,14 @@
             android:text="@string/focus_before_capture"
             android:textSize="13sp" />
 
+        <CheckBox
+            android:id="@+id/chkAeLock"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/lock_exposure_ae"
+            android:textSize="13sp" />
+
         <TextView
             android:id="@+id/textFormatString"
             android:layout_width="match_parent"
@@ -120,6 +128,76 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/clear" />
+
+            <Button
+                android:id="@+id/btnLoadSkins"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/label_load_skins" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/preview_last_frames_label"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnPreviewFramesMinus"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/minus_sign" />
+
+            <TextView
+                android:id="@+id/txtPreviewLastFrames"
+                android:layout_width="36dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="12" />
+
+            <Button
+                android:id="@+id/btnPreviewFramesPlus"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/plus_sign" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/preview_fps_label"
+                android:textSize="12sp" />
+
+            <SeekBar
+                android:id="@+id/seekPreviewFps"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/txtPreviewFps"
+                android:layout_width="32dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="10" />
         </LinearLayout>
 
         <LinearLayout
@@ -157,6 +235,7 @@
                         android:background="@drawable/custom_radio_button"
                         android:button="@android:color/transparent"
                         android:text="@string/TL"
+                        android:textColor="#111111"
                         android:textSize="18sp" />
 
                     <RadioButton
@@ -169,6 +248,7 @@
                         android:background="@drawable/custom_radio_button"
                         android:button="@android:color/transparent"
                         android:text="@string/TR"
+                        android:textColor="#111111"
                         android:textSize="18sp" />
 
                     <RadioButton
@@ -181,6 +261,7 @@
                         android:background="@drawable/custom_radio_button"
                         android:button="@android:color/transparent"
                         android:text="@string/BL"
+                        android:textColor="#111111"
                         android:textSize="17.5sp" />
 
                     <RadioButton
@@ -192,6 +273,7 @@
                         android:background="@drawable/custom_radio_button"
                         android:button="@android:color/transparent"
                         android:text="@string/BR"
+                        android:textColor="#111111"
                         android:textSize="18sp" />
 
                 </RelativeLayout>
