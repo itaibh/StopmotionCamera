@@ -293,7 +293,24 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             }
         });
 
+        if (surfaceView.getParent() instanceof View) {
+            ((View) surfaceView.getParent()).addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    int newW = right - left;
+                    int newH = bottom - top;
+                    int oldW = oldRight - oldLeft;
+                    int oldH = oldBottom - oldTop;
+                    if (newW > 0 && newH > 0 && (newW != oldW || newH != oldH) && previewSize != null) {
+                        setSize(previewSize.getWidth(), previewSize.getHeight());
+                    }
+                }
+            });
+        }
+
         currentDirectory = getAlbumStorageDir();
+        load();
         Log.d(LOGTAG, "created");
     }
 
@@ -546,7 +563,8 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             }
         });
 
-        layoutOnionSkin.addView(onionSkinView);
+        layoutOnionSkin.addView(onionSkinView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         layoutOnionSkin.invalidate();
         onionSkinView.setOpacity();
         onionSkinView.updateBackground();
@@ -1302,28 +1320,39 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         return sizes[0];
     }
 
+    private boolean sameAspectRatio(Size a, Size b) {
+        if (a == null || b == null || a.getHeight() <= 0 || b.getHeight() <= 0) return true;
+        float ra = (float) a.getWidth() / a.getHeight();
+        float rb = (float) b.getWidth() / b.getHeight();
+        return Math.abs(ra - rb) < 0.05f;
+    }
+
+    private Size matchBestSizeWithAspect(Size[] sizes, Size target, int maxW, int maxH) {
+        if (sizes == null || sizes.length == 0) return target;
+        for (Size s : sizes) {
+            if (s.getWidth() <= maxW && s.getHeight() <= maxH && sameAspectRatio(s, target)) {
+                return s;
+            }
+        }
+        for (Size s : sizes) {
+            if (sameAspectRatio(s, target)) {
+                return s;
+            }
+        }
+        return sizes[0];
+    }
+
     private Size matchSavedOrDefaultPreviewSize(Size[] sizes, String savedDim, Size targetPicture) {
         if (sizes == null || sizes.length == 0) return new Size(1920, 1080);
         if (savedDim != null && !savedDim.isEmpty()) {
             for (Size s : sizes) {
-                if ((s.getWidth() + "x" + s.getHeight()).equals(savedDim)) {
+                if ((s.getWidth() + "x" + s.getHeight()).equals(savedDim) && sameAspectRatio(s, targetPicture)) {
                     return s;
                 }
             }
         }
-        float targetRatio = (targetPicture != null && targetPicture.getHeight() > 0)
-                ? (float) targetPicture.getWidth() / targetPicture.getHeight() : (16f / 9f);
-        Size bestMatch = null;
-        for (Size s : sizes) {
-            if (s.getWidth() <= 1920 && s.getHeight() <= 1440) {
-                float r = (float) s.getWidth() / Math.max(1, s.getHeight());
-                if (Math.abs(r - targetRatio) < 0.05f) {
-                    bestMatch = s;
-                    break;
-                }
-            }
-        }
-        if (bestMatch != null) return bestMatch;
+        Size matched = matchBestSizeWithAspect(sizes, targetPicture, 1920, 1440);
+        if (matched != null) return matched;
         for (Size s : sizes) {
             if (s.getWidth() <= 1920 && s.getHeight() <= 1440) {
                 return s;
@@ -1344,8 +1373,17 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
                 previewSize = s;
                 savedPreviewSizeStr = dim;
                 currentPreviewSize = formatSizeEntry(s);
+                if (!sameAspectRatio(pictureSize, previewSize)) {
+                    Size matchedPic = matchBestSizeWithAspect(activeLens.pictureSizes, previewSize, 4096, 3072);
+                    if (matchedPic != null) {
+                        pictureSize = matchedPic;
+                        savedPictureSizeStr = matchedPic.getWidth() + "x" + matchedPic.getHeight();
+                        currentPictureSize = formatSizeEntry(matchedPic);
+                        Toast.makeText(this, "Picture size matched to " + savedPictureSizeStr + " for alignment", Toast.LENGTH_SHORT).show();
+                    }
+                }
                 save();
-                recreateCaptureSession();
+                updateSurfaceAndSessionForSizeChange();
                 return true;
             }
         }
@@ -1360,12 +1398,28 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
                 pictureSize = s;
                 savedPictureSizeStr = dim;
                 currentPictureSize = formatSizeEntry(s);
+                if (!sameAspectRatio(previewSize, pictureSize)) {
+                    Size matchedPrev = matchBestSizeWithAspect(activeLens.previewSizes, pictureSize, 1920, 1440);
+                    if (matchedPrev != null) {
+                        previewSize = matchedPrev;
+                        savedPreviewSizeStr = matchedPrev.getWidth() + "x" + matchedPrev.getHeight();
+                        currentPreviewSize = formatSizeEntry(matchedPrev);
+                    }
+                }
                 save();
-                recreateCaptureSession();
+                updateSurfaceAndSessionForSizeChange();
                 return true;
             }
         }
         return false;
+    }
+
+    private void updateSurfaceAndSessionForSizeChange() {
+        if (surfaceHolder != null && previewSize != null) {
+            surfaceHolder.setFixedSize(previewSize.getWidth(), previewSize.getHeight());
+            setSize(previewSize.getWidth(), previewSize.getHeight());
+        }
+        recreateCaptureSession();
     }
 
     private void recreateCaptureSession() {
@@ -1513,10 +1567,19 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
     }
 
     public void setSize(int width, int height) {
-        DisplayMetrics displayMetrics = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        int measuredHeight = displayMetrics.heightPixels;
-        int measuredWidth = displayMetrics.widthPixels;
+        int measuredHeight = 0;
+        int measuredWidth = 0;
+        if (surfaceView.getParent() instanceof View) {
+            View parent = (View) surfaceView.getParent();
+            measuredWidth = parent.getWidth();
+            measuredHeight = parent.getHeight();
+        }
+        if (measuredWidth <= 0 || measuredHeight <= 0) {
+            DisplayMetrics displayMetrics = new DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
+            measuredHeight = displayMetrics.heightPixels;
+            measuredWidth = displayMetrics.widthPixels;
+        }
 
         if (width <= 0 || height <= 0) {
             width = measuredWidth;
@@ -1546,16 +1609,20 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             }
         }
 
-        RelativeLayout.LayoutParams layoutParams = new RelativeLayout.LayoutParams(width, height);
-        layoutParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
-        layoutParams.addRule(RelativeLayout.CENTER_VERTICAL);
+        RelativeLayout.LayoutParams surfaceParams = new RelativeLayout.LayoutParams(width, height);
+        surfaceParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        surfaceParams.addRule(RelativeLayout.CENTER_VERTICAL);
 
-        surfaceView.setLayoutParams(layoutParams);
+        RelativeLayout.LayoutParams onionParams = new RelativeLayout.LayoutParams(width, height);
+        onionParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        onionParams.addRule(RelativeLayout.CENTER_VERTICAL);
+
+        surfaceView.setLayoutParams(surfaceParams);
         surfaceView.invalidate();
 
-        layoutOnionSkin.setLayoutParams(layoutParams);
+        layoutOnionSkin.setLayoutParams(onionParams);
         onionSkinView.updateBackground();
-        onionSkinView.layout(0, 0, 0, 0);
+        onionSkinView.requestLayout();
         onionSkinView.invalidate();
         layoutOnionSkin.invalidate();
 
@@ -1875,6 +1942,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON);
         builder.set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_OFF);
         builder.set(CaptureRequest.CONTROL_AE_LOCK, aeLock);
+        builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
 
         if ((activeLens.zoomOnlyMode || activeLens.useZoomFallback) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {

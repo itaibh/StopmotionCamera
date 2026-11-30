@@ -66,7 +66,7 @@ public class OnionSkinView extends View {
     }
 
     public OnionSkinView(Context context, AttributeSet attrs) {
-        this(context, attrs, android.R.attr.buttonStyle);
+        this(context, attrs, 0);
     }
 
     public OnionSkinView(Context context, AttributeSet attrs, int defStyle) {
@@ -331,8 +331,7 @@ public class OnionSkinView extends View {
                 if (_bmp != null) {
                     try {
 
-                        canvas.drawBitmap(_bmp, new Rect(0, 0, _bmp.getWidth(), _bmp.getHeight()),
-                                new Rect(0, 0, getWidth(), getHeight()), trans);
+                        drawOnionBitmapAligned(canvas, _bmp, getWidth(), getHeight(), trans);
 
                         canvas.drawText(String.valueOf(skin), 42, 42 + (skin * offset_skin_number), underSkinPaint);
                         canvas.drawText(String.valueOf(skin), 40, 40 + (skin * offset_skin_number), overSkinPaint);
@@ -367,6 +366,28 @@ public class OnionSkinView extends View {
             float half = 56f;
             canvas.drawRect(focusX - half, focusY - half, focusX + half, focusY + half, reticlePaint);
             canvas.drawCircle(focusX, focusY, 10f, reticlePaint);
+        }
+    }
+
+    private void drawOnionBitmapAligned(Canvas canvas, Bitmap bmp, int viewW, int viewH, Paint paint) {
+        if (bmp == null || bmp.isRecycled() || viewW <= 0 || viewH <= 0) return;
+        int bw = bmp.getWidth();
+        int bh = bmp.getHeight();
+        if (bw <= 0 || bh <= 0) return;
+
+        float bmpAspect = (float) bw / bh;
+        float viewAspect = (float) viewW / viewH;
+        Rect src = new Rect(0, 0, bw, bh);
+        if (Math.abs(bmpAspect - viewAspect) < 0.03f) {
+            canvas.drawBitmap(bmp, src, new Rect(0, 0, viewW, viewH), paint);
+        } else {
+            // Center-crop uniformly so different-aspect onion skins never stretch/shift vertically
+            float scale = Math.max((float) viewW / bw, (float) viewH / bh);
+            float drawW = bw * scale;
+            float drawH = bh * scale;
+            float left = (viewW - drawW) / 2f;
+            float top = (viewH - drawH) / 2f;
+            canvas.drawBitmap(bmp, src, new RectF(left, top, left + drawW, top + drawH), paint);
         }
     }
 
