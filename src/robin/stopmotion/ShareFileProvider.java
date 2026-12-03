@@ -28,14 +28,33 @@ public class ShareFileProvider extends ContentProvider {
         return true;
     }
 
+    private static List<File> getAllowedRoots(Context context) {
+        List<File> roots = new ArrayList<>();
+        roots.add(SessionFramesHelper.getPicturesBaseDir(context));
+        roots.addAll(SessionFramesHelper.getOriginalPicturesBaseDirs(context));
+        roots.add(Environment.getExternalStorageDirectory());
+        return roots;
+    }
+
     public static Uri getUriForFile(Context context, File file) throws IOException {
-        File root = getAllowedRoot(context);
-        String rootCanonical = root.getCanonicalPath();
         String fileCanonical = file.getCanonicalPath();
-        if (!fileCanonical.startsWith(rootCanonical + File.separator)) {
+        File matchedRoot = null;
+        for (File root : getAllowedRoots(context)) {
+            if (root == null || !root.exists()) continue;
+            String rootCanonical = root.getCanonicalPath();
+            if (fileCanonical.startsWith(rootCanonical + File.separator) || fileCanonical.equals(rootCanonical)) {
+                matchedRoot = root;
+                break;
+            }
+        }
+        if (matchedRoot == null) {
             throw new SecurityException("File is outside shareable directory: " + fileCanonical);
         }
-        String relPath = fileCanonical.substring(rootCanonical.length() + 1);
+        String rootCanonical = matchedRoot.getCanonicalPath();
+        String relPath = fileCanonical.substring(rootCanonical.length());
+        if (relPath.startsWith(File.separator)) {
+            relPath = relPath.substring(1);
+        }
         Uri.Builder builder = new Uri.Builder()
                 .scheme("content")
                 .authority(AUTHORITY);
@@ -91,14 +110,6 @@ public class ShareFileProvider extends ContentProvider {
         context.startActivity(chooser);
     }
 
-    private static File getAllowedRoot(Context context) {
-        File picturesBase = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-        if (picturesBase == null) {
-            picturesBase = new File(context.getFilesDir(), "Pictures");
-        }
-        return picturesBase;
-    }
-
     private File resolveFile(Uri uri) throws FileNotFoundException {
         Context ctx = getContext();
         if (ctx == null) throw new FileNotFoundException("No context");
@@ -106,21 +117,21 @@ public class ShareFileProvider extends ContentProvider {
         if (segments == null || segments.isEmpty()) {
             throw new FileNotFoundException("Empty path");
         }
-        File root = getAllowedRoot(ctx);
-        File target = root;
-        for (String seg : segments) {
-            target = new File(target, seg);
-        }
-        try {
-            String rootCanonical = root.getCanonicalPath();
-            String targetCanonical = target.getCanonicalPath();
-            if (!targetCanonical.startsWith(rootCanonical + File.separator)) {
-                throw new SecurityException("Access denied");
+        for (File root : getAllowedRoots(ctx)) {
+            if (root == null || !root.exists()) continue;
+            File target = root;
+            for (String seg : segments) {
+                target = new File(target, seg);
             }
-            return new File(targetCanonical);
-        } catch (IOException e) {
-            throw new FileNotFoundException("Invalid path");
+            try {
+                String rootCanonical = root.getCanonicalPath();
+                String targetCanonical = target.getCanonicalPath();
+                if ((targetCanonical.startsWith(rootCanonical + File.separator) || targetCanonical.equals(rootCanonical)) && target.exists()) {
+                    return new File(targetCanonical);
+                }
+            } catch (IOException ignored) {}
         }
+        throw new FileNotFoundException("Invalid path: " + uri);
     }
 
     @Override

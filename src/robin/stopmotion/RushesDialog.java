@@ -239,27 +239,98 @@ public class RushesDialog extends Dialog {
             @Override
             public void onClick(View v) {
                 final List<SessionFramesHelper.SessionInfo> sessions = SessionFramesHelper.listSessionsWithFrames(getContext());
-                if (sessions.isEmpty()) {
-                    Toast.makeText(getContext(), "No sessions with frames found", Toast.LENGTH_SHORT).show();
-                    return;
+                boolean foundOriginals = false;
+                for (SessionFramesHelper.SessionInfo s : sessions) {
+                    if (s.isOriginal) {
+                        foundOriginals = true;
+                        break;
+                    }
                 }
-                String[] labels = new String[sessions.size()];
+                final boolean hasOriginals = foundOriginals;
+
+                int extraCount = hasOriginals ? 1 : 0;
+                String[] labels = new String[sessions.size() + extraCount];
                 for (int i = 0; i < sessions.size(); i++) {
                     SessionFramesHelper.SessionInfo s = sessions.get(i);
                     labels[i] = s.name + " (" + s.frameCount + " frame" + (s.frameCount == 1 ? "" : "s") + ")"
+                            + (s.isOriginal ? " [original storage]" : "")
                             + (s.dir.equals(currentDirectory) ? " [active]" : "");
                 }
+                if (hasOriginals) {
+                    labels[sessions.size()] = "🗑 Delete All Original Storage Images";
+                }
+
                 new AlertDialog.Builder(getContext())
-                        .setTitle("Switch Session")
+                        .setTitle("Select / Manage Sessions")
                         .setItems(labels, new OnClickListener() {
                             @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                stopPlaybackIfRunning(buttonPlay);
-                                currentDirectory = sessions.get(which).dir;
-                                albumStorageDir = currentDirectory;
-                                squashedPreview.setDirectory(currentDirectory.getPath(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
-                                previewSeekBar.setProgress(0);
-                                updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
+                            public void onClick(DialogInterface dialog, final int which) {
+                                if (hasOriginals && which == sessions.size()) {
+                                    new AlertDialog.Builder(getContext())
+                                            .setTitle("Delete Original Storage Images")
+                                            .setMessage("Delete all frames and sessions stored in the original (app-private) storage folder?")
+                                            .setPositiveButton("Delete All Original", new OnClickListener() {
+                                                @Override
+                                                public void onClick(DialogInterface d, int w) {
+                                                    int deleted = SessionFramesHelper.deleteAllOriginalFolderImages(getContext());
+                                                    Toast.makeText(getContext(), "Deleted " + deleted + " frame(s) from original storage", Toast.LENGTH_SHORT).show();
+                                                    stopPlaybackIfRunning(buttonPlay);
+                                                    squashedPreview.setDirectory();
+                                                    previewSeekBar.setProgress(0);
+                                                    updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
+                                                }
+                                            })
+                                            .setNegativeButton("Cancel", null)
+                                            .show();
+                                    return;
+                                }
+
+                                final SessionFramesHelper.SessionInfo targetSession = sessions.get(which);
+                                String[] options = new String[]{
+                                        "Switch to this session",
+                                        "Delete session folder"
+                                };
+                                new AlertDialog.Builder(getContext())
+                                        .setTitle(targetSession.name + (targetSession.isOriginal ? " [original storage]" : ""))
+                                        .setItems(options, new OnClickListener() {
+                                            @Override
+                                            public void onClick(DialogInterface d, int optionWhich) {
+                                                if (optionWhich == 0) {
+                                                    stopPlaybackIfRunning(buttonPlay);
+                                                    currentDirectory = targetSession.dir;
+                                                    albumStorageDir = currentDirectory;
+                                                    squashedPreview.setDirectory(currentDirectory.getPath(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
+                                                    previewSeekBar.setProgress(0);
+                                                    updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
+                                                } else if (optionWhich == 1) {
+                                                    new AlertDialog.Builder(getContext())
+                                                            .setTitle("Delete Session")
+                                                            .setMessage("Delete session " + targetSession.name + " and all its frames?")
+                                                            .setPositiveButton("Delete", new OnClickListener() {
+                                                                @Override
+                                                                public void onClick(DialogInterface d2, int w2) {
+                                                                    boolean ok = SessionFramesHelper.deleteSession(targetSession.dir);
+                                                                    Toast.makeText(getContext(), ok ? "Deleted session " + targetSession.name : "Failed to delete session", Toast.LENGTH_SHORT).show();
+                                                                    stopPlaybackIfRunning(buttonPlay);
+                                                                    List<SessionFramesHelper.SessionInfo> remaining = SessionFramesHelper.listSessionsWithFrames(getContext());
+                                                                    if (!remaining.isEmpty()) {
+                                                                        currentDirectory = remaining.get(0).dir;
+                                                                        albumStorageDir = currentDirectory;
+                                                                        squashedPreview.setDirectory(currentDirectory.getPath(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
+                                                                    } else {
+                                                                        squashedPreview.setDirectory();
+                                                                    }
+                                                                    previewSeekBar.setProgress(0);
+                                                                    updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
+                                                                }
+                                                            })
+                                                            .setNegativeButton("Cancel", null)
+                                                            .show();
+                                                }
+                                            }
+                                        })
+                                        .setNegativeButton("Cancel", null)
+                                        .show();
                             }
                         })
                         .setNegativeButton("Cancel", null)

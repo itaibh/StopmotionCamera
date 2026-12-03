@@ -1701,10 +1701,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         } catch (Exception ex) {
             albumName = "Stopmotion-" + (new SimpleDateFormat(defaultDateFormat, Locale.US).format(new Date()));
         }
-        File picturesBase = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-        if (picturesBase == null) {
-            picturesBase = new File(getFilesDir(), "Pictures");
-        }
+        File picturesBase = SessionFramesHelper.getPicturesBaseDir(this);
         File file = new File(picturesBase, albumName);
         if (!file.exists() && !file.mkdirs()) {
             Log.d(LOGTAG, "couldn't create " + albumName);
@@ -1726,10 +1723,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             setStretch();
         }
 
-        File picturesBase = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-        if (picturesBase == null) {
-            picturesBase = new File(getFilesDir(), "Pictures");
-        }
+        File picturesBase = SessionFramesHelper.getPicturesBaseDir(this);
         File file = new File(picturesBase, albumName);
         if (!file.exists() && !file.mkdirs()) {
             Log.d(LOGTAG, "couldn't create " + albumName);
@@ -2213,18 +2207,29 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         }
     }
 
+    private boolean checkRequiredPermissions() {
+        boolean cameraOk = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        boolean writeOk = checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        boolean readOk = checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        return cameraOk && writeOk && readOk;
+    }
+
     @Override
     public void onStart() {
         super.onStart();
 
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+        if (checkRequiredPermissions()) {
             ensureLensesDiscovered();
             if (surfaceReady && cameraDevice == null) {
                 openCamera();
             }
         } else if (!permissionRequested) {
             permissionRequested = true;
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
+            requestPermissions(new String[]{
+                    Manifest.permission.CAMERA,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+            }, REQUEST_CAMERA_PERMISSION);
         }
 
         new CountDownTimer(2000, 200) {
@@ -2245,14 +2250,14 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_CAMERA_PERMISSION) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (checkRequiredPermissions()) {
                 ensureLensesDiscovered();
                 load();
                 if (surfaceReady) {
                     openCamera();
                 }
             } else {
-                Toast.makeText(this, "Camera permission is required to use Stopmotion Camera", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Camera and Storage permissions are required for full operation", Toast.LENGTH_LONG).show();
             }
         }
     }

@@ -27,12 +27,18 @@ public final class SessionFramesHelper {
         public final String name;
         public final int frameCount;
         public final long lastModified;
+        public final boolean isOriginal;
 
         public SessionInfo(File dir, String name, int frameCount, long lastModified) {
+            this(dir, name, frameCount, lastModified, false);
+        }
+
+        public SessionInfo(File dir, String name, int frameCount, long lastModified, boolean isOriginal) {
             this.dir = dir;
             this.name = name;
             this.frameCount = frameCount;
             this.lastModified = lastModified;
+            this.isOriginal = isOriginal;
         }
     }
 
@@ -40,6 +46,14 @@ public final class SessionFramesHelper {
     }
 
     public static File getPicturesBaseDir(Context context) {
+        File mainStorage = Environment.getExternalStorageDirectory();
+        File stopmotionDir = new File(mainStorage, "StopMotionCamera");
+        if (!stopmotionDir.exists()) {
+            stopmotionDir.mkdirs();
+        }
+        if (stopmotionDir.exists() && stopmotionDir.canWrite()) {
+            return stopmotionDir;
+        }
         File picturesBase = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
         if (picturesBase == null) {
             picturesBase = new File(context.getFilesDir(), "Pictures");
@@ -47,23 +61,65 @@ public final class SessionFramesHelper {
         return picturesBase;
     }
 
+    public static List<File> getOriginalPicturesBaseDirs(Context context) {
+        List<File> list = new ArrayList<>();
+        File extPic = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+        if (extPic != null) {
+            list.add(extPic);
+        }
+        File intPic = new File(context.getFilesDir(), "Pictures");
+        list.add(intPic);
+        return list;
+    }
+
     public static List<SessionInfo> listSessionsWithFrames(Context context) {
         List<SessionInfo> sessions = new ArrayList<>();
-        File base = getPicturesBaseDir(context);
-        File[] children = base.listFiles();
-        if (children == null) return sessions;
+        List<File> baseDirs = new ArrayList<>();
+        baseDirs.add(getPicturesBaseDir(context));
 
-        for (File dir : children) {
-            if (!dir.isDirectory()) continue;
-            File[] jpgs = listMainFrames(dir);
-            if (jpgs.length > 0) {
-                long latest = dir.lastModified();
-                for (File f : jpgs) {
-                    if (f.lastModified() > latest) {
-                        latest = f.lastModified();
+        List<File> origDirs = getOriginalPicturesBaseDirs(context);
+        for (File orig : origDirs) {
+            if (orig != null && orig.exists()) {
+                baseDirs.add(orig);
+            }
+        }
+
+        java.util.Set<String> scannedBasePaths = new java.util.HashSet<>();
+
+        for (File base : baseDirs) {
+            if (base == null || !base.isDirectory()) continue;
+            String baseCanonical;
+            try {
+                baseCanonical = base.getCanonicalPath();
+            } catch (Exception e) {
+                baseCanonical = base.getAbsolutePath();
+            }
+            if (scannedBasePaths.contains(baseCanonical)) continue;
+            scannedBasePaths.add(baseCanonical);
+
+            File[] children = base.listFiles();
+            if (children == null) continue;
+
+            File newBase = getPicturesBaseDir(context);
+            String newBaseCanonical = "";
+            try {
+                newBaseCanonical = newBase.getCanonicalPath();
+            } catch (Exception ignored) {}
+
+            boolean isOriginalBase = !baseCanonical.equals(newBaseCanonical);
+
+            for (File dir : children) {
+                if (!dir.isDirectory()) continue;
+                File[] jpgs = listMainFrames(dir);
+                if (jpgs.length > 0) {
+                    long latest = dir.lastModified();
+                    for (File f : jpgs) {
+                        if (f.lastModified() > latest) {
+                            latest = f.lastModified();
+                        }
                     }
+                    sessions.add(new SessionInfo(dir, dir.getName(), jpgs.length, latest, isOriginalBase));
                 }
-                sessions.add(new SessionInfo(dir, dir.getName(), jpgs.length, latest));
             }
         }
 
@@ -76,6 +132,60 @@ public final class SessionFramesHelper {
             }
         });
         return sessions;
+    }
+
+    public static boolean deleteSession(File sessionDir) {
+        if (sessionDir == null || !sessionDir.exists()) return false;
+        deleteRecursively(sessionDir);
+        return !sessionDir.exists();
+    }
+
+    private static void deleteRecursively(File fileOrDir) {
+        if (fileOrDir.isDirectory()) {
+            File[] children = fileOrDir.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursively(child);
+                }
+            }
+        }
+        fileOrDir.delete();
+    }
+
+    public static int deleteAllOriginalFolderImages(Context context) {
+        File newBase = getPicturesBaseDir(context);
+        String newBaseCanonical = "";
+        try {
+            newBaseCanonical = newBase.getCanonicalPath();
+        } catch (Exception ignored) {}
+
+        List<File> origDirs = getOriginalPicturesBaseDirs(context);
+        int deletedCount = 0;
+
+        for (File orig : origDirs) {
+            if (orig == null || !orig.exists()) continue;
+            String origCanonical = "";
+            try {
+                origCanonical = orig.getCanonicalPath();
+            } catch (Exception ignored) {}
+
+            if (origCanonical.equals(newBaseCanonical)) continue;
+
+            File[] children = orig.listFiles();
+            if (children == null) continue;
+            for (File child : children) {
+                if (child.isDirectory()) {
+                    File[] jpgs = listMainFrames(child);
+                    deletedCount += jpgs.length;
+                    deleteSession(child);
+                } else if (child.getName().endsWith(".jpg")) {
+                    if (child.delete()) {
+                        deletedCount++;
+                    }
+                }
+            }
+        }
+        return deletedCount;
     }
 
     public static File[] listMainFrames(File sessionDir) {

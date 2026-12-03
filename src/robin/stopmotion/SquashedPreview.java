@@ -126,20 +126,32 @@ public class SquashedPreview extends View {
     }
 
     public String deleteImage(int imnum, boolean callRenumber) {
-        if (mainImages == null || thumbnailImages == null) return "Error";
+        if (mainImages == null) return "Error";
         int actualIndex = callRenumber ? (startOffset + imnum) : imnum;
-        if (actualIndex < 0 || actualIndex >= mainImages.length || actualIndex >= thumbnailImages.length) {
+        if (actualIndex < 0 || actualIndex >= mainImages.length) {
             return "Error";
         }
         String me = mainImages[actualIndex];
-        String th = thumbnailImages[actualIndex];
-        Log.i(StopmotionCamera.LOGTAG, "found " + me + " exists " + (new File(me).exists()));
-        Log.i(StopmotionCamera.LOGTAG, "found " + th + " exists " + (new File(th).exists()));
-        boolean medone = (new File(me)).delete();
-        boolean thdone = (new File(th)).delete();
-        Log.i(StopmotionCamera.LOGTAG, "del " + me + " " + medone);
-        Log.i(StopmotionCamera.LOGTAG, "del " + th + " " + thdone);
-        if (medone && thdone) {
+        File meFile = new File(me);
+        boolean medone = meFile.exists() ? meFile.delete() : true;
+
+        boolean thdone = true;
+        if (thumbnailImages != null && actualIndex >= 0 && actualIndex < thumbnailImages.length) {
+            File thFile = new File(thumbnailImages[actualIndex]);
+            if (thFile.exists()) {
+                thdone = thFile.delete();
+            }
+        } else {
+            String base = meFile.getName().endsWith(".jpg") ? meFile.getName().substring(0, meFile.getName().length() - 4) : meFile.getName();
+            File thumbDir = new File(meFile.getParent(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
+            File altThumb = new File(thumbDir, base + ".thumb.jpg");
+            if (altThumb.exists()) {
+                thdone = altThumb.delete();
+            }
+        }
+
+        Log.i(StopmotionCamera.LOGTAG, "del " + me + " medone=" + medone + " thdone=" + thdone);
+        if (medone) {
             if (callRenumber) renumber();
             return me;
         } else {
@@ -151,12 +163,18 @@ public class SquashedPreview extends View {
         int cnum = 0;
         for (int imnum = 0; imnum < mainImages.length; imnum++) {
             File me = new File(mainImages[imnum]);
-            File th = (imnum < thumbnailImages.length) ? new File(thumbnailImages[imnum]) : null;
-            Log.d(StopmotionCamera.LOGTAG, "found " + me + " exists " + me.exists());
-            if (me.exists() && th != null && th.exists()) {
-                String stamp = String.format(StopmotionCamera.IMAGE_NUMBER_FORMAT, cnum);
-                me.renameTo(new File(me.getParent(), stamp + ".jpg"));
-                th.renameTo(new File(th.getParent(), stamp + ".thumb.jpg"));
+            if (me.exists()) {
+                String stamp = String.format(java.util.Locale.US, StopmotionCamera.IMAGE_NUMBER_FORMAT, cnum);
+                String oldBase = me.getName().endsWith(".jpg") ? me.getName().substring(0, me.getName().length() - 4) : me.getName();
+                File newMe = new File(me.getParent(), stamp + ".jpg");
+                me.renameTo(newMe);
+
+                File thumbDir = new File(me.getParent(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
+                File oldTh = new File(thumbDir, oldBase + ".thumb.jpg");
+                if (oldTh.exists()) {
+                    File newTh = new File(thumbDir, stamp + ".thumb.jpg");
+                    oldTh.renameTo(newTh);
+                }
                 cnum++;
             }
         }
@@ -169,7 +187,16 @@ public class SquashedPreview extends View {
         for (int imnum = 0; imnum < mainImages.length; imnum++) {
             if (deleteImage(imnum, false).equals("Error")) ok = false;
         }
+        if (directory != null && directory.exists()) {
+            File[] remaining = directory.listFiles();
+            if (remaining != null) {
+                for (File f : remaining) {
+                    f.delete();
+                }
+            }
+        }
         selectedIndices.clear();
+        setDirectory();
         return ok;
     }
 

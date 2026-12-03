@@ -80,7 +80,7 @@ public class FrameExportDialog extends Dialog {
         int initialIndex = 0;
         for (int i = 0; i < sessions.size(); i++) {
             SessionFramesHelper.SessionInfo s = sessions.get(i);
-            sessionLabels.add(s.name + " (" + s.frameCount + ")");
+            sessionLabels.add(s.name + " (" + s.frameCount + ")" + (s.isOriginal ? " [original storage]" : ""));
             if (preferredSessionDir != null && s.dir.equals(preferredSessionDir)) {
                 initialIndex = i;
             }
@@ -186,11 +186,52 @@ public class FrameExportDialog extends Dialog {
             }
         });
 
+        final Button btnDelete = new Button(getContext());
+        btnDelete.setText("Delete (0)");
+        btnDelete.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selectedPositions.isEmpty()) {
+                    Toast.makeText(getContext(), "Tap frames to select them first", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final int count = selectedPositions.size();
+                new android.app.AlertDialog.Builder(getContext())
+                        .setTitle("Delete Frames")
+                        .setMessage("Delete " + count + " selected frame" + (count == 1 ? "" : "s") + "?")
+                        .setPositiveButton("Delete", new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                int deleted = 0;
+                                for (Integer idx : selectedPositions) {
+                                    if (idx >= 0 && idx < mainFiles.length) {
+                                        File mainFile = mainFiles[idx];
+                                        File thumb = SessionFramesHelper.getThumbFileForMain(activeSessionDir, mainFile);
+                                        if (mainFile.exists() && mainFile.delete()) {
+                                            deleted++;
+                                        }
+                                        if (thumb != null && thumb.exists()) {
+                                            thumb.delete();
+                                        }
+                                    }
+                                }
+                                Toast.makeText(getContext(), "Deleted " + deleted + " frame" + (deleted == 1 ? "" : "s"), Toast.LENGTH_SHORT).show();
+                                if (activeSessionDir != null) {
+                                    loadSession(activeSessionDir);
+                                }
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }
+        });
+
         LinearLayout.LayoutParams btnWeight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         bottomBar.addView(btnAll, btnWeight);
         bottomBar.addView(btnNone, btnWeight);
         bottomBar.addView(btnCancel, btnWeight);
-        bottomBar.addView(shareButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
+        bottomBar.addView(shareButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f));
+        bottomBar.addView(btnDelete, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f));
         root.addView(bottomBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
