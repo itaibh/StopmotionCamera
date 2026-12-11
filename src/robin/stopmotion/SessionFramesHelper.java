@@ -46,14 +46,28 @@ public final class SessionFramesHelper {
     }
 
     public static File getPicturesBaseDir(Context context) {
+        File publicPictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+        if (publicPictures != null) {
+            File stopmotionDir = new File(publicPictures, "StopMotionCamera");
+            if (!stopmotionDir.exists()) {
+                stopmotionDir.mkdirs();
+            }
+            if (stopmotionDir.exists()) {
+                return stopmotionDir;
+            }
+        }
+
         File mainStorage = Environment.getExternalStorageDirectory();
-        File stopmotionDir = new File(mainStorage, "StopMotionCamera");
-        if (!stopmotionDir.exists()) {
-            stopmotionDir.mkdirs();
+        if (mainStorage != null) {
+            File stopmotionDir = new File(mainStorage, "StopMotionCamera");
+            if (!stopmotionDir.exists()) {
+                stopmotionDir.mkdirs();
+            }
+            if (stopmotionDir.exists()) {
+                return stopmotionDir;
+            }
         }
-        if (stopmotionDir.exists() && stopmotionDir.canWrite()) {
-            return stopmotionDir;
-        }
+
         File picturesBase = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
         if (picturesBase == null) {
             picturesBase = new File(context.getFilesDir(), "Pictures");
@@ -69,6 +83,10 @@ public final class SessionFramesHelper {
         }
         File intPic = new File(context.getFilesDir(), "Pictures");
         list.add(intPic);
+        File rootDir = new File(Environment.getExternalStorageDirectory(), "StopMotionCamera");
+        if (rootDir.exists()) {
+            list.add(rootDir);
+        }
         return list;
     }
 

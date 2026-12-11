@@ -32,6 +32,7 @@ public class ShareFileProvider extends ContentProvider {
         List<File> roots = new ArrayList<>();
         roots.add(SessionFramesHelper.getPicturesBaseDir(context));
         roots.addAll(SessionFramesHelper.getOriginalPicturesBaseDirs(context));
+        roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES));
         roots.add(Environment.getExternalStorageDirectory());
         return roots;
     }

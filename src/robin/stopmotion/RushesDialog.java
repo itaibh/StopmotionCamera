@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.util.Size;
 import android.view.View;
@@ -387,8 +388,23 @@ public class RushesDialog extends Dialog {
                 }
                 int maxSkins = Math.max(1, onionSkinView.getNumSkins());
                 int loadedCount = 0;
-                onionSkinView.skinsClear();
 
+                if (squashedPreview.getSelectedCount() == 0) {
+                    File curFile = squashedPreview.getCurrentMainFile();
+                    if (curFile != null && curFile.exists()) {
+                        Bitmap baseBmp = SessionFramesHelper.decodeThumbOrMain(currentDirectory, curFile, 1280);
+                        if (baseBmp != null) {
+                            onionSkinView.skinsClear();
+                            onionSkinView.setBmp(baseBmp);
+                            onionSkinView.updateBackground();
+                            Toast.makeText(getContext(), "Set Frame #" + (squashedPreview.getImageNumber() + 1) + " as base image for new shot", Toast.LENGTH_SHORT).show();
+                            dismiss();
+                            return;
+                        }
+                    }
+                }
+
+                onionSkinView.skinsClear();
                 if (squashedPreview.getSelectedCount() > 0) {
                     List<Integer> selected = squashedPreview.getSelectedIndices();
                     int start = Math.max(0, selected.size() - maxSkins);

@@ -37,12 +37,15 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.Size;
 import android.view.*;
+import android.content.Intent;
+import android.net.Uri;
 import android.widget.*;
 
 public class StopmotionCamera extends Activity implements SurfaceHolder.Callback {
 
     private static final int THUMB_HEIGHT = 480;
     private static final int REQUEST_CAMERA_PERMISSION = 1001;
+    private static final int REQUEST_PICK_IMAGE = 1002;
     private static final String PREFS_NAME = "StopmotionCameraPreferences";
 
     private static final int ITEMID_PREVIEW = 12;
@@ -2450,6 +2453,158 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
     }
 
     private void showLoadOnionSkinsDialog() {
+        String[] mainOptions = new String[]{
+                "🖼 Pick Base Image from Gallery / Device Files...",
+                "📁 Pick Specific Frame from a Session as Base...",
+                "⏮ Load Last " + onionSkinView.getNumSkins() + " Frame(s) of a Session...",
+                "🧹 Clear Onion Skin Overlay"
+        };
+
+        new AlertDialog.Builder(this)
+                .setTitle("Onion Skin Base Overlay")
+                .setItems(mainOptions, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) {
+                            pickImageFromGallery();
+                        } else if (which == 1) {
+                            showPickFrameFromSessionDialog();
+                        } else if (which == 2) {
+                            showLoadSessionLastFramesDialog();
+                        } else if (which == 3) {
+                            if (onionSkinView != null) {
+                                onionSkinView.skinsClear();
+                                Toast.makeText(StopmotionCamera.this, "Onion skin overlay cleared", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    public void pickImageFromGallery() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        try {
+            startActivityForResult(intent, REQUEST_PICK_IMAGE);
+        } catch (Exception ex) {
+            Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+            fallback.setType("image/*");
+            startActivityForResult(Intent.createChooser(fallback, "Select Base Image"), REQUEST_PICK_IMAGE);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_PICK_IMAGE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            loadUriAsOnionSkinBase(uri);
+        }
+    }
+
+    private void loadUriAsOnionSkinBase(Uri uri) {
+        if (onionSkinView == null) return;
+        try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
+            Bitmap raw = BitmapFactory.decodeStream(inputStream);
+            if (raw == null) {
+                Toast.makeText(this, "Could not decode selected image", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Bitmap oriented = applyExifOrientationFromUri(raw, uri);
+            onionSkinView.skinsClear();
+            onionSkinView.setBmp(oriented);
+            onionSkinView.updateBackground();
+            Toast.makeText(this, "Loaded base image from gallery for onion skin overlay", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Log.e(LOGTAG, "Error loading image from URI", e);
+            Toast.makeText(this, "Failed to load image: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private Bitmap applyExifOrientationFromUri(Bitmap bitmap, Uri uri) {
+        try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
+            if (inputStream != null) {
+                ExifInterface exif = new ExifInterface(inputStream);
+                int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                int degrees = 0;
+                if (orientation == ExifInterface.ORIENTATION_ROTATE_90) {
+                    degrees = 90;
+                } else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) {
+                    degrees = 180;
+                } else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) {
+                    degrees = 270;
+                }
+                if (degrees != 0) {
+                    Matrix matrix = new Matrix();
+                    matrix.postRotate(degrees);
+                    Bitmap rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+                    if (rotated != bitmap) {
+                        bitmap.recycle();
+                    }
+                    return rotated;
+                }
+            }
+        } catch (Exception ex) {
+            Log.w(LOGTAG, "Could not read EXIF orientation from URI", ex);
+        }
+        return bitmap;
+    }
+
+    private void showPickFrameFromSessionDialog() {
+        final List<SessionFramesHelper.SessionInfo> sessions = SessionFramesHelper.listSessionsWithFrames(this);
+        if (sessions.isEmpty()) {
+            Toast.makeText(this, "No sessions with captured frames found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = new String[sessions.size()];
+        for (int i = 0; i < sessions.size(); i++) {
+            SessionFramesHelper.SessionInfo s = sessions.get(i);
+            labels[i] = s.name + " (" + s.frameCount + " frame" + (s.frameCount == 1 ? "" : "s") + ")"
+                    + (s.isOriginal ? " [original storage]" : "");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Select Session")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        final File sessionDir = sessions.get(which).dir;
+                        final File[] frames = SessionFramesHelper.listMainFrames(sessionDir);
+                        if (frames.length == 0) {
+                            Toast.makeText(StopmotionCamera.this, "No frames in session", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        String[] frameLabels = new String[frames.length];
+                        for (int f = 0; f < frames.length; f++) {
+                            frameLabels[f] = "Frame #" + (f + 1) + " (" + frames[f].getName() + ")";
+                        }
+                        new AlertDialog.Builder(StopmotionCamera.this)
+                                .setTitle(sessionDir.getName() + " - Select Base Frame")
+                                .setItems(frameLabels, new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface d, int frameWhich) {
+                                        Bitmap bmp = SessionFramesHelper.decodeThumbOrMain(sessionDir, frames[frameWhich], 1280);
+                                        if (bmp != null) {
+                                            onionSkinView.skinsClear();
+                                            onionSkinView.setBmp(bmp);
+                                            onionSkinView.updateBackground();
+                                            Toast.makeText(StopmotionCamera.this, "Set Frame #" + (frameWhich + 1) + " as base image", Toast.LENGTH_SHORT).show();
+                                        } else {
+                                            Toast.makeText(StopmotionCamera.this, "Failed to load frame", Toast.LENGTH_SHORT).show();
+                                        }
+                                    }
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showLoadSessionLastFramesDialog() {
         final List<SessionFramesHelper.SessionInfo> sessions = SessionFramesHelper.listSessionsWithFrames(this);
         if (sessions.isEmpty()) {
             Toast.makeText(this, "No sessions with captured frames found", Toast.LENGTH_SHORT).show();
