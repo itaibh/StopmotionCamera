@@ -32,7 +32,9 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.Size;
@@ -68,15 +70,21 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
     public static final String PLAY = "Play";
     public static final String STOP = "Stop";
     public static final String IMAGE_NUMBER_FORMAT = "%07d";
+    public static final String ORDINAL_NUMBER_FORMAT = "%03d";
+    public static final String SCENE_NUMBER_FORMAT = "%02d";
+    private static final String DEFAULT_IMAGE_PREFIX = "scene";
     public static int MAX_FPS = 30;
     private String dateFormat = "yyyy-MM-dd-HH";
     private final String defaultDateFormat = "yyyy-MM-dd";
+    private String imagePrefix = DEFAULT_IMAGE_PREFIX;
+    private int sceneNumber = 1;
 
     public static String LOGTAG = "StopmotionCameraLog-StopmotionCamera";
     public static String BUTTON_TOGGLE_STRETCH = "Toggle";
     public static String THUMBNAIL_SUBFOLDER = "/thumb";
 
     public static String CHANGE_DATE_FORMAT = "Settings";
+    public static String IMAGE_PREFIX_SCENE = "Image Prefix & Scene...";
     public static String SHOW_RUSHES = "Preview";
     public static String SHOW_LAST_PREVIEW = "Video Preview (Last)";
     public static String LOAD_ONION_SKINS = "Load Onion Skins...";
@@ -115,6 +123,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
     Button afButton;
     Button playLastButton;
     Button camButton;
+    Button sceneButton;
     LinearLayout manualFocusBar;
     SeekBar seekManualFocus;
     TextView txtManualFocusVal;
@@ -261,6 +270,22 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             }
         });
 
+        sceneButton = findViewById(R.id.sceneButton);
+        updateSceneButtonLabel();
+        sceneButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                incrementSceneNumber();
+            }
+        });
+        sceneButton.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                showPrefixAndSceneDialog();
+                return true;
+            }
+        });
+
         manualFocusBar = findViewById(R.id.manualFocusBar);
         seekManualFocus = findViewById(R.id.seekManualFocus);
         txtManualFocusVal = findViewById(R.id.txtManualFocusVal);
@@ -399,15 +424,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         }
         final Bitmap decoded = applyExifOrientation(rawDecoded, jpegBytes);
 
-        String[] existing = targetDir.list(new FilenameFilter() {
-            @Override
-            public boolean accept(File dir, String filename) {
-                return filename.endsWith(".jpg");
-            }
-        });
-        int imgs = (existing != null) ? existing.length : 0;
-
-        String stamp = String.format(Locale.US, StopmotionCamera.IMAGE_NUMBER_FORMAT, imgs);
+        String stamp = buildNextFrameBaseName(targetDir);
         final File targetFile = new File(targetDir, stamp + ".jpg");
         File thumbDir = new File(targetDir.getPath() + THUMBNAIL_SUBFOLDER);
         if (!thumbDir.exists()) {
@@ -495,12 +512,15 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         aeLock = bundle.getBoolean("aeLock", false);
         manualFocusDistance = bundle.getFloat("manualFocusDistance", 0f);
         selectedLensId = bundle.getString("selectedLensId", "");
+        imagePrefix = bundle.getString("imagePrefix", DEFAULT_IMAGE_PREFIX);
+        sceneNumber = Math.max(1, bundle.getInt("sceneNumber", 1));
 
         onionSkinView.setOnionSkins(numSkins);
         onionSkinView.setOpacity();
         onionSkinView.updateBackground();
         onionSkinView.invalidate();
         updatePlayLastButtonLabel();
+        updateSceneButtonLabel();
         updateFocusUiState();
     }
 
@@ -519,6 +539,8 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         bundle.putBoolean("aeLock", aeLock);
         bundle.putFloat("manualFocusDistance", manualFocusDistance);
         bundle.putString("selectedLensId", selectedLensId);
+        bundle.putString("imagePrefix", imagePrefix);
+        bundle.putInt("sceneNumber", sceneNumber);
     }
 
     private Process launchLogcat() {
@@ -630,6 +652,8 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         editor.putBoolean("aeLock", aeLock);
         editor.putFloat("manualFocusDistance", manualFocusDistance);
         editor.putString("selectedLensId", selectedLensId);
+        editor.putString("imagePrefix", imagePrefix);
+        editor.putInt("sceneNumber", sceneNumber);
         editor.apply();
 
         process = launchLogcat();
@@ -698,9 +722,12 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         manualFocusDistance = settings.getFloat("manualFocusDistance", 0f);
         selectedLensId = settings.getString("selectedLensId", "");
         dateFormat = settings.getString("dateFormat", defaultDateFormat);
+        imagePrefix = settings.getString("imagePrefix", DEFAULT_IMAGE_PREFIX);
+        sceneNumber = Math.max(1, settings.getInt("sceneNumber", 1));
 
         onionSkinView.setOnionSkins(numSkins);
         updatePlayLastButtonLabel();
+        updateSceneButtonLabel();
         updateFocusUiState();
     }
 
@@ -1043,6 +1070,9 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
                 dialog.setAlbumStorageDir(getAlbumStorageDir(true));
                 dialog.show();
                 onionSkinView.setActivated(true);
+            } else if (title.equals(IMAGE_PREFIX_SCENE)) {
+                showPrefixAndSceneDialog();
+                return true;
             } else if (title.equals(CHANGE_DATE_FORMAT)) {
                 onionSkinView.setActivated(false);
                 getSettingsDialog().show();
@@ -1140,6 +1170,67 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
                         editText.setText(defaultDateFormat + "-Scene-001");
                     }
                 });
+
+                final EditText editPrefix = findViewById(R.id.editImagePrefix);
+                final TextView txtScene = findViewById(R.id.txtSceneNumber);
+                final TextView txtPreview = findViewById(R.id.txtFilenamePreview);
+                final Runnable refreshPrefixPreview = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (txtScene != null) {
+                            txtScene.setText(String.format(Locale.US, SCENE_NUMBER_FORMAT, Math.max(1, sceneNumber)));
+                        }
+                        if (txtPreview != null) {
+                            txtPreview.setText(getCurrentImageFullPrefix() + "000.jpg");
+                        }
+                    }
+                };
+                if (editPrefix != null) {
+                    editPrefix.setText(imagePrefix);
+                    editPrefix.addTextChangedListener(new TextWatcher() {
+                        @Override
+                        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                        }
+
+                        @Override
+                        public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        }
+
+                        @Override
+                        public void afterTextChanged(Editable s) {
+                            imagePrefix = s.toString();
+                            refreshPrefixPreview.run();
+                            save();
+                        }
+                    });
+                }
+                View btnSceneMinus = findViewById(R.id.btnSceneMinus);
+                if (btnSceneMinus != null) {
+                    btnSceneMinus.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (sceneNumber > 1) {
+                                sceneNumber--;
+                                refreshPrefixPreview.run();
+                                updateSceneButtonLabel();
+                                save();
+                            }
+                        }
+                    });
+                }
+                View btnScenePlus = findViewById(R.id.btnScenePlus);
+                if (btnScenePlus != null) {
+                    btnScenePlus.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            sceneNumber++;
+                            refreshPrefixPreview.run();
+                            updateSceneButtonLabel();
+                            save();
+                        }
+                    });
+                }
+                refreshPrefixPreview.run();
 
                 findViewById(R.id.btnSkinPlus).setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -1463,6 +1554,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         int order = 0;
         menu.add(GROUPID_OTHER, Menu.NONE, order++, BUTTON_TOGGLE_STRETCH);
         menu.add(GROUPID_OTHER, Menu.NONE, order++, CHANGE_DATE_FORMAT);
+        menu.add(GROUPID_OTHER, Menu.NONE, order++, IMAGE_PREFIX_SCENE);
         menu.add(GROUPID_OTHER, Menu.NONE, order++, SHOW_LAST_PREVIEW);
         menu.add(GROUPID_OTHER, Menu.NONE, order++, SHOW_RUSHES);
         menu.add(GROUPID_OTHER, Menu.NONE, order++, LOAD_ONION_SKINS);
@@ -1633,6 +1725,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         RelativeLayout.LayoutParams afParams = new RelativeLayout.LayoutParams(150, 150);
         RelativeLayout.LayoutParams playParams = new RelativeLayout.LayoutParams(175, 150);
         RelativeLayout.LayoutParams camParams = new RelativeLayout.LayoutParams(165, 150);
+        RelativeLayout.LayoutParams sceneParams = new RelativeLayout.LayoutParams(165, 150);
 
         if (alignment == R.id.rdoBL) {
             params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, RelativeLayout.TRUE);
@@ -1643,6 +1736,8 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             playParams.addRule(RelativeLayout.ALIGN_BOTTOM, R.id.testButton);
             camParams.addRule(RelativeLayout.RIGHT_OF, R.id.playLastButton);
             camParams.addRule(RelativeLayout.ALIGN_BOTTOM, R.id.testButton);
+            sceneParams.addRule(RelativeLayout.RIGHT_OF, R.id.camButton);
+            sceneParams.addRule(RelativeLayout.ALIGN_BOTTOM, R.id.testButton);
         } else if (alignment == R.id.rdoBR) {
             params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, RelativeLayout.TRUE);
             params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT, RelativeLayout.TRUE);
@@ -1652,6 +1747,8 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             playParams.addRule(RelativeLayout.ALIGN_BOTTOM, R.id.testButton);
             camParams.addRule(RelativeLayout.LEFT_OF, R.id.playLastButton);
             camParams.addRule(RelativeLayout.ALIGN_BOTTOM, R.id.testButton);
+            sceneParams.addRule(RelativeLayout.LEFT_OF, R.id.camButton);
+            sceneParams.addRule(RelativeLayout.ALIGN_BOTTOM, R.id.testButton);
         } else if (alignment == R.id.rdoTR) {
             params.addRule(RelativeLayout.ALIGN_PARENT_TOP, RelativeLayout.TRUE);
             params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT, RelativeLayout.TRUE);
@@ -1661,6 +1758,8 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             playParams.addRule(RelativeLayout.ALIGN_TOP, R.id.testButton);
             camParams.addRule(RelativeLayout.LEFT_OF, R.id.playLastButton);
             camParams.addRule(RelativeLayout.ALIGN_TOP, R.id.testButton);
+            sceneParams.addRule(RelativeLayout.LEFT_OF, R.id.camButton);
+            sceneParams.addRule(RelativeLayout.ALIGN_TOP, R.id.testButton);
         } else {
             params.addRule(RelativeLayout.ALIGN_PARENT_TOP, RelativeLayout.TRUE);
             params.addRule(RelativeLayout.ALIGN_PARENT_LEFT, RelativeLayout.TRUE);
@@ -1670,12 +1769,15 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             playParams.addRule(RelativeLayout.ALIGN_TOP, R.id.testButton);
             camParams.addRule(RelativeLayout.RIGHT_OF, R.id.playLastButton);
             camParams.addRule(RelativeLayout.ALIGN_TOP, R.id.testButton);
+            sceneParams.addRule(RelativeLayout.RIGHT_OF, R.id.camButton);
+            sceneParams.addRule(RelativeLayout.ALIGN_TOP, R.id.testButton);
         }
 
         if (testButton != null) testButton.setLayoutParams(params);
         if (afButton != null) afButton.setLayoutParams(afParams);
         if (playLastButton != null) playLastButton.setLayoutParams(playParams);
         if (camButton != null) camButton.setLayoutParams(camParams);
+        if (sceneButton != null) sceneButton.setLayoutParams(sceneParams);
 
         bringOverlayControlsToFront();
 
@@ -1688,6 +1790,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         if (afButton != null) afButton.bringToFront();
         if (playLastButton != null) playLastButton.bringToFront();
         if (camButton != null) camButton.bringToFront();
+        if (sceneButton != null) sceneButton.bringToFront();
         if (manualFocusBar != null && manualFocusBar.getVisibility() == View.VISIBLE) {
             manualFocusBar.bringToFront();
         }
@@ -2273,6 +2376,155 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             String suffix = (previewLastFrames == 0) ? "All" : String.valueOf(previewLastFrames);
             playLastButton.setText(getString(R.string.play_last_button) + suffix);
         }
+    }
+
+    public static String sanitizeFilePrefix(String raw) {
+        if (raw == null) return "";
+        return raw.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_").trim();
+    }
+
+    private String getCurrentImageFullPrefix() {
+        String clean = sanitizeFilePrefix(imagePrefix);
+        return clean + String.format(Locale.US, SCENE_NUMBER_FORMAT, Math.max(1, sceneNumber)) + "_";
+    }
+
+    private String buildNextFrameBaseName(File targetDir) {
+        final String fullPrefix = getCurrentImageFullPrefix();
+        int maxOrdinal = -1;
+        String[] existing = targetDir.list(new FilenameFilter() {
+            @Override
+            public boolean accept(File dir, String filename) {
+                return filename.startsWith(fullPrefix) && filename.endsWith(".jpg");
+            }
+        });
+        if (existing != null) {
+            for (String name : existing) {
+                String mid = name.substring(fullPrefix.length(), name.length() - 4);
+                try {
+                    int val = Integer.parseInt(mid);
+                    if (val > maxOrdinal) {
+                        maxOrdinal = val;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        int nextOrdinal = maxOrdinal + 1;
+        return fullPrefix + String.format(Locale.US, ORDINAL_NUMBER_FORMAT, nextOrdinal);
+    }
+
+    private void updateSceneButtonLabel() {
+        if (sceneButton == null) return;
+        sceneButton.setText("S" + String.format(Locale.US, SCENE_NUMBER_FORMAT, Math.max(1, sceneNumber)) + "+");
+    }
+
+    private void incrementSceneNumber() {
+        sceneNumber = Math.max(1, sceneNumber) + 1;
+        save();
+        updateSceneButtonLabel();
+        Toast.makeText(this, "Scene " + String.format(Locale.US, SCENE_NUMBER_FORMAT, sceneNumber)
+                + " (" + getCurrentImageFullPrefix() + "000.jpg)", Toast.LENGTH_SHORT).show();
+    }
+
+    private void showPrefixAndSceneDialog() {
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (16 * density);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        TextView lblPrefix = new TextView(this);
+        lblPrefix.setText("Custom Prefix:");
+        container.addView(lblPrefix);
+
+        final EditText inputPrefix = new EditText(this);
+        inputPrefix.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        inputPrefix.setHint(getString(R.string.hint_image_prefix));
+        inputPrefix.setText(imagePrefix);
+        inputPrefix.setSelection(inputPrefix.getText().length());
+        container.addView(inputPrefix);
+
+        TextView lblScene = new TextView(this);
+        lblScene.setText("Scene Number:");
+        lblScene.setPadding(0, (int) (10 * density), 0, 0);
+        container.addView(lblScene);
+
+        final EditText inputScene = new EditText(this);
+        inputScene.setInputType(InputType.TYPE_CLASS_NUMBER);
+        inputScene.setText(String.valueOf(Math.max(1, sceneNumber)));
+        container.addView(inputScene);
+
+        final TextView previewText = new TextView(this);
+        previewText.setPadding(0, (int) (10 * density), 0, 0);
+        container.addView(previewText);
+
+        final Runnable updateDialogPreview = new Runnable() {
+            @Override
+            public void run() {
+                String clean = sanitizeFilePrefix(inputPrefix.getText().toString());
+                int sc = Math.max(1, sceneNumber);
+                try {
+                    String sTxt = inputScene.getText().toString().trim();
+                    if (!sTxt.isEmpty()) {
+                        sc = Math.max(1, Integer.parseInt(sTxt));
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+                previewText.setText("Next file: " + clean + String.format(Locale.US, SCENE_NUMBER_FORMAT, sc) + "_000.jpg");
+            }
+        };
+        TextWatcher watcher = new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateDialogPreview.run();
+            }
+        };
+        inputPrefix.addTextChangedListener(watcher);
+        inputScene.addTextChangedListener(watcher);
+        updateDialogPreview.run();
+
+        new AlertDialog.Builder(this)
+                .setTitle("Image Prefix & Scene")
+                .setView(container)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        imagePrefix = inputPrefix.getText().toString();
+                        try {
+                            String sTxt = inputScene.getText().toString().trim();
+                            if (!sTxt.isEmpty()) {
+                                sceneNumber = Math.max(1, Integer.parseInt(sTxt));
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                        save();
+                        updateSceneButtonLabel();
+                        Toast.makeText(StopmotionCamera.this,
+                                "Prefix: " + getCurrentImageFullPrefix() + "000.jpg", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNeutralButton("Reset Scene 01", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        imagePrefix = inputPrefix.getText().toString();
+                        sceneNumber = 1;
+                        save();
+                        updateSceneButtonLabel();
+                        Toast.makeText(StopmotionCamera.this,
+                                "Reset to " + getCurrentImageFullPrefix() + "000.jpg", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void setPreviewLastFramesCount(int count) {

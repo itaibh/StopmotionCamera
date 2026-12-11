@@ -160,22 +160,38 @@ public class SquashedPreview extends View {
     }
 
     private void renumber() {
-        int cnum = 0;
+        java.util.Map<String, Integer> prefixCounters = new java.util.HashMap<>();
+        int legacyNum = 0;
         for (int imnum = 0; imnum < mainImages.length; imnum++) {
             File me = new File(mainImages[imnum]);
             if (me.exists()) {
-                String stamp = String.format(java.util.Locale.US, StopmotionCamera.IMAGE_NUMBER_FORMAT, cnum);
-                String oldBase = me.getName().endsWith(".jpg") ? me.getName().substring(0, me.getName().length() - 4) : me.getName();
-                File newMe = new File(me.getParent(), stamp + ".jpg");
-                me.renameTo(newMe);
-
-                File thumbDir = new File(me.getParent(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
-                File oldTh = new File(thumbDir, oldBase + ".thumb.jpg");
-                if (oldTh.exists()) {
-                    File newTh = new File(thumbDir, stamp + ".thumb.jpg");
-                    oldTh.renameTo(newTh);
+                String oldBase = me.getName().endsWith(".jpg")
+                        ? me.getName().substring(0, me.getName().length() - 4)
+                        : me.getName();
+                String stamp;
+                int lastUnderscore = oldBase.lastIndexOf('_');
+                if (lastUnderscore >= 0 && lastUnderscore + 1 < oldBase.length()
+                        && oldBase.substring(lastUnderscore + 1).matches("\\d+")) {
+                    String prefix = oldBase.substring(0, lastUnderscore + 1);
+                    Integer cur = prefixCounters.get(prefix);
+                    int idx = (cur != null) ? cur : 0;
+                    stamp = prefix + String.format(java.util.Locale.US, StopmotionCamera.ORDINAL_NUMBER_FORMAT, idx);
+                    prefixCounters.put(prefix, idx + 1);
+                } else {
+                    stamp = String.format(java.util.Locale.US, StopmotionCamera.IMAGE_NUMBER_FORMAT, legacyNum);
+                    legacyNum++;
                 }
-                cnum++;
+                if (!stamp.equals(oldBase)) {
+                    File newMe = new File(me.getParent(), stamp + ".jpg");
+                    me.renameTo(newMe);
+
+                    File thumbDir = new File(me.getParent(), StopmotionCamera.THUMBNAIL_SUBFOLDER);
+                    File oldTh = new File(thumbDir, oldBase + ".thumb.jpg");
+                    if (oldTh.exists()) {
+                        File newTh = new File(thumbDir, stamp + ".thumb.jpg");
+                        oldTh.renameTo(newTh);
+                    }
+                }
             }
         }
         setDirectory();

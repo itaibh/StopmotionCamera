@@ -38,6 +38,10 @@
     <string name="label_close">Close</string>
     <string name="label_load_skins">Load Skins...</string>
     <string name="cam_button">1x</string>
+    <string name="scene_button">S01+</string>
+    <string name="label_image_prefix_scene">Image Prefix &amp; Scene</string>
+    <string name="hint_image_prefix">Custom prefix (e.g. scene or shot)</string>
+    <string name="scene_number_label">Scene #</string>
     <string name="mf_label">MF</string>
     <string name="lock_exposure_ae">Lock exposure (AE Lock) for steady brightness</string>
 </resources>

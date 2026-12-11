@@ -36,6 +36,12 @@
         android:layout_height="wrap_content"
         android:text="@string/cam_button" />
 
+    <Button
+        android:id="@+id/sceneButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/scene_button" />
+
     <LinearLayout
         android:id="@+id/layoutOnionSkin"
         android:layout_width="match_parent"

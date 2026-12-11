@@ -459,11 +459,11 @@ public class RushesDialog extends Dialog {
                 if (getPictureSize() == null) {
                     Toast.makeText(getContext(), "no picture size set! (perhaps no pictures?)", Toast.LENGTH_SHORT).show();
                 } else {
+                    String inputSpec = buildFfmpegInputSpec();
                     ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
                     ClipData clip = ClipData.newPlainText("ffmpeg string for termux", "ffmpeg -r " + Math.max(1, playbackSpeed) + " -f image2 -s "
-                            + getPictureSize().getWidth() + "x" + getPictureSize().getHeight() + " -i "
-                            + getAlbumStorageDir() + "/" + StopmotionCamera.IMAGE_NUMBER_FORMAT
-                            + ".jpg -vcodec libx264 -crf 25 -pix_fmt yuv420p "
+                            + getPictureSize().getWidth() + "x" + getPictureSize().getHeight() + " "
+                            + inputSpec + " -vcodec libx264 -crf 25 -pix_fmt yuv420p "
                             + getAlbumStorageDir() + "/out.mp4");
                     clipboard.setPrimaryClip(clip);
                     Toast.makeText(getContext(), "ffmpeg command copied", Toast.LENGTH_SHORT).show();
@@ -500,6 +500,45 @@ public class RushesDialog extends Dialog {
                 updateSelectionButtons(squashedPreview, btnSelectFrame, btnShareFrames);
             }
         });
+    }
+
+    private String buildFfmpegInputSpec() {
+        File dir = getCurrentDirectory() != null ? getCurrentDirectory() : getAlbumStorageDir();
+        String basePath = (getAlbumStorageDir() != null ? getAlbumStorageDir() : dir).getAbsolutePath();
+        File[] frames = SessionFramesHelper.listMainFrames(dir);
+        if (frames.length == 0) {
+            return "-i " + basePath + "/" + StopmotionCamera.IMAGE_NUMBER_FORMAT + ".jpg";
+        }
+        String commonPrefix = null;
+        boolean allSamePrefixed = true;
+        boolean allLegacyDigits = true;
+        for (File f : frames) {
+            String name = f.getName();
+            String base = name.endsWith(".jpg") ? name.substring(0, name.length() - 4) : name;
+            int idx = base.lastIndexOf('_');
+            if (idx >= 0 && idx + 1 < base.length() && base.substring(idx + 1).matches("\\d+")) {
+                allLegacyDigits = false;
+                String p = base.substring(0, idx + 1);
+                if (commonPrefix == null) {
+                    commonPrefix = p;
+                } else if (!commonPrefix.equals(p)) {
+                    allSamePrefixed = false;
+                    break;
+                }
+            } else {
+                allSamePrefixed = false;
+                if (!base.matches("\\d{7}")) {
+                    allLegacyDigits = false;
+                }
+            }
+        }
+        if (allSamePrefixed && commonPrefix != null) {
+            return "-i " + basePath + "/" + commonPrefix + StopmotionCamera.ORDINAL_NUMBER_FORMAT + ".jpg";
+        }
+        if (allLegacyDigits) {
+            return "-i " + basePath + "/" + StopmotionCamera.IMAGE_NUMBER_FORMAT + ".jpg";
+        }
+        return "-pattern_type glob -i '" + basePath + "/*.jpg'";
     }
 
     @Override
