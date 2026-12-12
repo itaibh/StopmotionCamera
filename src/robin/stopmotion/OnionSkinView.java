@@ -7,7 +7,14 @@ import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Created by potterr on 13/07/2016.
@@ -53,6 +60,10 @@ public class OnionSkinView extends View {
             invalidate();
         }
     };
+
+    private static final String PERSIST_DIR_NAME = "persisted_onion_skins";
+    private final ExecutorService persistExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicInteger persistGen = new AtomicInteger(0);
 
 
 
@@ -151,6 +162,7 @@ public class OnionSkinView extends View {
         }
         _onionSkins[0] = Bitmap.createScaledBitmap(bmp, targetW, targetH, false);
 
+        persistSkinsAsync();
         invalidate();
         Log.d(LOGTAG, "setBmp");
     }
@@ -167,7 +179,9 @@ public class OnionSkinView extends View {
     }
     public void skinsClear() {
         Log.d(LOGTAG,"skins clear");
+        persistGen.incrementAndGet();
         initSkins();
+        deletePersistedSkinFiles();
         setOpacity();
         updateBackground();
         invalidate();
@@ -189,9 +203,145 @@ public class OnionSkinView extends View {
 
         this.numSkins = skinsnum;
         _onionSkins = tmpskins;
+        if (oldSkins != null && skinsnum < oldSkins.length) {
+            persistSkinsAsync();
+        }
 
         Log.d(LOGTAG, "Number of _onionSkins is " + this.numSkins);
         invalidate();
+    }
+
+    private File getPersistDir() {
+        return new File(getContext().getFilesDir(), PERSIST_DIR_NAME);
+    }
+
+    private void deletePersistedSkinFiles() {
+        File dir = getPersistDir();
+        if (!dir.exists()) return;
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.getName().startsWith("skin_") && f.getName().endsWith(".jpg")) {
+                    f.delete();
+                }
+            }
+        }
+    }
+
+    private void persistSkinsAsync() {
+        final int gen = persistGen.incrementAndGet();
+        final File dir = getPersistDir();
+        final Bitmap[] snapshot;
+        if (_onionSkins == null) {
+            snapshot = new Bitmap[0];
+        } else {
+            snapshot = new Bitmap[_onionSkins.length];
+            System.arraycopy(_onionSkins, 0, snapshot, 0, _onionSkins.length);
+        }
+        persistExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                writePersistedSkins(dir, snapshot, persistGen, gen);
+            }
+        });
+    }
+
+    private static void writePersistedSkins(File dir, Bitmap[] snapshot, AtomicInteger persistGen, int gen) {
+        if (gen != persistGen.get()) return;
+        if (!dir.exists() && !dir.mkdirs()) {
+            Log.w(LOGTAG, "Could not create persisted_onion_skins dir");
+            return;
+        }
+        for (int i = 0; i < snapshot.length; i++) {
+            if (gen != persistGen.get()) return;
+            Bitmap b = snapshot[i];
+            File outFile = new File(dir, "skin_" + i + ".jpg");
+            if (b != null && !b.isRecycled()) {
+                File tmpFile = new File(dir, "skin_" + i + ".tmp");
+                try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
+                    b.compress(Bitmap.CompressFormat.JPEG, 92, fos);
+                    fos.flush();
+                    if (outFile.exists()) {
+                        outFile.delete();
+                    }
+                    tmpFile.renameTo(outFile);
+                } catch (Exception e) {
+                    Log.w(LOGTAG, "Failed persisting skin_" + i, e);
+                    if (tmpFile.exists()) tmpFile.delete();
+                }
+            } else if (outFile.exists()) {
+                outFile.delete();
+            }
+        }
+        File[] existing = dir.listFiles();
+        if (existing != null) {
+            for (File f : existing) {
+                String name = f.getName();
+                if (name.startsWith("skin_") && name.endsWith(".jpg")) {
+                    try {
+                        int idx = Integer.parseInt(name.substring(5, name.length() - 4));
+                        if (idx < 0 || idx >= snapshot.length) {
+                            f.delete();
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
+    }
+
+    public void restorePersistedSkins() {
+        final int expectedGen = persistGen.get();
+        final int maxCount = Math.max(1, numSkins);
+        final File dir = getPersistDir();
+        persistExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (persistGen.get() != expectedGen) return;
+                final List<Bitmap> restored = readPersistedSkins(dir, maxCount);
+                if (restored.isEmpty()) return;
+                post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (persistGen.get() != expectedGen) {
+                            for (Bitmap b : restored) {
+                                if (b != null && !b.isRecycled()) b.recycle();
+                            }
+                            return;
+                        }
+                        if (_onionSkins == null || _onionSkins.length != numSkins) {
+                            initSkins();
+                        }
+                        int count = Math.min(numSkins, restored.size());
+                        for (int i = 0; i < count; i++) {
+                            _onionSkins[i] = restored.get(i);
+                        }
+                        for (int i = count; i < restored.size(); i++) {
+                            Bitmap extra = restored.get(i);
+                            if (extra != null && !extra.isRecycled()) extra.recycle();
+                        }
+                        updateBackground();
+                        invalidate();
+                        Log.d(LOGTAG, "Restored " + count + " persisted onion skin(s)");
+                    }
+                });
+            }
+        });
+    }
+
+    private static List<Bitmap> readPersistedSkins(File dir, int maxCount) {
+        List<Bitmap> restored = new ArrayList<>();
+        if (!dir.exists() || !dir.isDirectory()) return restored;
+        for (int i = 0; i < maxCount; i++) {
+            File f = new File(dir, "skin_" + i + ".jpg");
+            if (f.exists()) {
+                Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+                if (bmp != null) {
+                    restored.add(bmp);
+                }
+            }
+        }
+        return restored;
     }
 
     public void setPreviewFrame(Bitmap frame, int index, int total, int fps) {
@@ -229,14 +379,10 @@ public class OnionSkinView extends View {
     }
 
     public void updateBackground() {
-        if (previewFrame != null) {
-            setAlpha(1.0f);
-            return;
-        }
-        setAlpha((float) (opacity) / 255);
+        setAlpha(1.0f);
+        invalidate();
 
         Log.d(LOGTAG, "updateBackground");
-        //getBackground().setAlpha(opacity);  // 50% transparent
     }
 
     public void draw(Canvas canvas) {
@@ -312,44 +458,56 @@ public class OnionSkinView extends View {
 
         canvas.drawARGB(0, 0, 0, 0);
 
-        int opacity = 255;
-        int opacityDecrease = (opacity - SKINS_MIN_ALPHA) / (numSkins);
-
-        int skin = 0;
-
-        if (_onionSkins != null) {
-
-            for (int ss = numSkins - 1; ss >= 0; ss--) {
-
-                Bitmap _bmp = _onionSkins[ss];
-                skin++;
-                Paint trans = new Paint();
-                trans.setAlpha(opacity);
-                opacity -= opacityDecrease;
-                Log.d(LOGTAG, "bmp with paint " + trans.getAlpha() + " " + trans.getColor());
-
-                if (_bmp != null) {
-                    try {
-
-                        drawOnionBitmapAligned(canvas, _bmp, getWidth(), getHeight(), trans);
-
-                        canvas.drawText(String.valueOf(skin), 42, 42 + (skin * offset_skin_number), underSkinPaint);
-                        canvas.drawText(String.valueOf(skin), 40, 40 + (skin * offset_skin_number), overSkinPaint);
-
-                    } catch (Exception ex) {
-                        Toast.makeText(OnionSkinView.this.getContext(), ex.getMessage(), Toast.LENGTH_LONG).show();
+        if (this.opacity > 0) {
+            int presentCount = 0;
+            if (_onionSkins != null) {
+                for (int ss = 0; ss < numSkins && ss < _onionSkins.length; ss++) {
+                    if (_onionSkins[ss] != null && !_onionSkins[ss].isRecycled()) {
+                        presentCount++;
                     }
-
                 }
             }
 
-            //canvas.drawText(timeupdate, 11, 32, underDetailPaint);
-            //canvas.drawText(timeupdate, 10, 30, overDetailPaint);
+            if (presentCount > 0) {
+                int saveCount = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), this.opacity);
+                canvas.drawColor(Color.BLACK);
 
-        } else {
-            canvas.drawText("null array", 10, 50, overDetailPaint);
-            Log.i("onion skins are null", LOGTAG);
-            initSkins();
+                int drawnIndex = 0;
+                int skinNumber = 0;
+                for (int ss = Math.min(numSkins, _onionSkins.length) - 1; ss >= 0; ss--) {
+                    Bitmap _bmp = _onionSkins[ss];
+                    if (_bmp == null || _bmp.isRecycled()) {
+                        continue;
+                    }
+                    skinNumber++;
+                    int skinAlpha;
+                    if (drawnIndex == 0) {
+                        skinAlpha = 255;
+                    } else if (drawnIndex == presentCount - 1) {
+                        skinAlpha = 180;
+                    } else {
+                        skinAlpha = 140;
+                    }
+                    drawnIndex++;
+
+                    Paint trans = new Paint();
+                    trans.setAlpha(skinAlpha);
+                    try {
+                        drawOnionBitmapAligned(canvas, _bmp, getWidth(), getHeight(), trans);
+
+                        canvas.drawText(String.valueOf(skinNumber), 42, 42 + (skinNumber * offset_skin_number), underSkinPaint);
+                        canvas.drawText(String.valueOf(skinNumber), 40, 40 + (skinNumber * offset_skin_number), overSkinPaint);
+                    } catch (Exception ex) {
+                        Toast.makeText(OnionSkinView.this.getContext(), ex.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }
+
+                canvas.restoreToCount(saveCount);
+            } else if (_onionSkins == null) {
+                canvas.drawText("null array", 10, 50, overDetailPaint);
+                Log.i("onion skins are null", LOGTAG);
+                initSkins();
+            }
         }
 
         if (focusState != FOCUS_STATE_NONE && focusX >= 0f && focusY >= 0f) {

@@ -124,6 +124,11 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
     Button playLastButton;
     Button camButton;
     Button sceneButton;
+    LinearLayout onionOpacityBar;
+    SeekBar seekOnionOpacity;
+    TextView txtBlendLive;
+    TextView txtBlendSkin;
+    TextView txtBlendPercent;
     LinearLayout manualFocusBar;
     SeekBar seekManualFocus;
     TextView txtManualFocusVal;
@@ -286,6 +291,60 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
             }
         });
 
+        onionOpacityBar = findViewById(R.id.onionOpacityBar);
+        seekOnionOpacity = findViewById(R.id.seekOnionOpacity);
+        txtBlendLive = findViewById(R.id.txtBlendLive);
+        txtBlendSkin = findViewById(R.id.txtBlendSkin);
+        txtBlendPercent = findViewById(R.id.txtBlendPercent);
+
+        if (seekOnionOpacity != null) {
+            seekOnionOpacity.setMax(255);
+            seekOnionOpacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    if (fromUser) {
+                        applyOnionOpacity(progress, false);
+                    }
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar seekBar) {
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar seekBar) {
+                    save();
+                }
+            });
+        }
+        if (txtBlendLive != null) {
+            txtBlendLive.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyOnionOpacity(0, true);
+                    save();
+                }
+            });
+        }
+        if (txtBlendSkin != null) {
+            txtBlendSkin.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyOnionOpacity(255, true);
+                    save();
+                }
+            });
+        }
+        if (txtBlendPercent != null) {
+            txtBlendPercent.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyOnionOpacity(128, true);
+                    save();
+                }
+            });
+        }
+
         manualFocusBar = findViewById(R.id.manualFocusBar);
         seekManualFocus = findViewById(R.id.seekManualFocus);
         txtManualFocusVal = findViewById(R.id.txtManualFocusVal);
@@ -339,6 +398,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
 
         currentDirectory = getAlbumStorageDir();
         load();
+        onionSkinView.restorePersistedSkins();
         Log.d(LOGTAG, "created");
     }
 
@@ -519,6 +579,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         onionSkinView.setOpacity();
         onionSkinView.updateBackground();
         onionSkinView.invalidate();
+        syncOnionOpacitySliderUi();
         updatePlayLastButtonLabel();
         updateSceneButtonLabel();
         updateFocusUiState();
@@ -726,6 +787,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         sceneNumber = Math.max(1, settings.getInt("sceneNumber", 1));
 
         onionSkinView.setOnionSkins(numSkins);
+        syncOnionOpacitySliderUi();
         updatePlayLastButtonLabel();
         updateSceneButtonLabel();
         updateFocusUiState();
@@ -1108,9 +1170,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
                 seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                     @Override
                     public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                        onionSkinView.setOpacity(progress);
-                        onionSkinView.updateBackground();
-                        onionSkinView.invalidate();
+                        applyOnionOpacity(progress, true);
                     }
 
                     @Override
@@ -1119,6 +1179,7 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
 
                     @Override
                     public void onStopTrackingTouch(SeekBar seekBar) {
+                        save();
                     }
                 });
 
@@ -1779,6 +1840,16 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         if (camButton != null) camButton.setLayoutParams(camParams);
         if (sceneButton != null) sceneButton.setLayoutParams(sceneParams);
 
+        if (onionOpacityBar != null && onionOpacityBar.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
+            RelativeLayout.LayoutParams opacityParams = (RelativeLayout.LayoutParams) onionOpacityBar.getLayoutParams();
+            if (alignment == R.id.rdoBL || alignment == R.id.rdoBR) {
+                opacityParams.bottomMargin = 162;
+            } else {
+                opacityParams.bottomMargin = Math.round(10 * getResources().getDisplayMetrics().density);
+            }
+            onionOpacityBar.setLayoutParams(opacityParams);
+        }
+
         bringOverlayControlsToFront();
 
         lastGoodHeight = height;
@@ -1791,8 +1862,38 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         if (playLastButton != null) playLastButton.bringToFront();
         if (camButton != null) camButton.bringToFront();
         if (sceneButton != null) sceneButton.bringToFront();
+        if (onionOpacityBar != null && onionOpacityBar.getVisibility() == View.VISIBLE) {
+            onionOpacityBar.bringToFront();
+        }
         if (manualFocusBar != null && manualFocusBar.getVisibility() == View.VISIBLE) {
             manualFocusBar.bringToFront();
+        }
+    }
+
+    private void applyOnionOpacity(int opacityValue, boolean updateSeekBar) {
+        if (onionSkinView == null) return;
+        onionSkinView.setOpacity(opacityValue);
+        onionSkinView.updateBackground();
+        onionSkinView.invalidate();
+        if (updateSeekBar && seekOnionOpacity != null) {
+            seekOnionOpacity.setProgress(onionSkinView.getOpacity());
+        }
+        updateOnionOpacityPercentLabel(onionSkinView.getOpacity());
+    }
+
+    private void syncOnionOpacitySliderUi() {
+        if (onionSkinView == null) return;
+        int op = onionSkinView.getOpacity();
+        if (seekOnionOpacity != null) {
+            seekOnionOpacity.setProgress(op);
+        }
+        updateOnionOpacityPercentLabel(op);
+    }
+
+    private void updateOnionOpacityPercentLabel(int opacityValue) {
+        if (txtBlendPercent != null) {
+            int pct = Math.round(opacityValue * 100f / 255f);
+            txtBlendPercent.setText(pct + "%");
         }
     }
 
@@ -2658,6 +2759,9 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
                         lastFramesPreviewBitmaps.addAll(decodedFrames);
                         lastFramesPreviewIndex = 0;
                         previewingLastFrames = true;
+                        if (onionOpacityBar != null) {
+                            onionOpacityBar.setVisibility(View.GONE);
+                        }
 
                         updatePlayLastButtonLabel();
 
@@ -2694,6 +2798,10 @@ public class StopmotionCamera extends Activity implements SurfaceHolder.Callback
         }
         if (onionSkinView != null) {
             onionSkinView.clearPreviewFrame();
+        }
+        if (onionOpacityBar != null) {
+            onionOpacityBar.setVisibility(View.VISIBLE);
+            bringOverlayControlsToFront();
         }
         updatePlayLastButtonLabel();
         for (Bitmap bmp : lastFramesPreviewBitmaps) {

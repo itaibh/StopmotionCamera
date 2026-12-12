@@ -42,6 +42,9 @@
     <string name="label_image_prefix_scene">Image Prefix &amp; Scene</string>
     <string name="hint_image_prefix">Custom prefix (e.g. scene or shot)</string>
     <string name="scene_number_label">Scene #</string>
+    <string name="blend_live_label">Live</string>
+    <string name="blend_skin_label">Skin</string>
+    <string name="blend_percent_default">50%</string>
     <string name="mf_label">MF</string>
     <string name="lock_exposure_ae">Lock exposure (AE Lock) for steady brightness</string>
 </resources>
